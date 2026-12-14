@@ -18,6 +18,10 @@ function wallMaterial(u,info){
     const bloom=smoothstep(.12,.4,age).mul(smoothstep(.69,.93,age).oneMinus())
     open=open.mul(kind.equal(3).select(bloom,kind.equal(4).select(smoothstep(.56,.88,age),1)))
   }
+  if(vine&&info.species!=='ivy'){
+    const bare=leaf.or(kind.equal(4)).or(kind.equal(3))
+    open=open.mul(bare.select(u.winter.oneMinus(),1))
+  }else if(!vine)open=open.mul(kind.equal(3).select(u.winter.oneMinus(),1))
   // The runner stays attached. Leaf tips respond to wind as a rotation
   // about their petiole. Veins share the same hinge, phase and rotation.
   const base=vine?anchor:hinge.xyz
@@ -36,7 +40,7 @@ function wallMaterial(u,info){
   const n=normalGeometry
   const rolled=vec3(n.x.mul(c).sub(n.y.mul(s)),n.x.mul(s).add(n.y.mul(c)),n.z)
   mat.normalNode=normalize(centroid(transformNormalToView(mix(n,rolled,sway).add(vec3(0,up,.035)))))
-  let color=mix(tint.rgb,ripe,smoothstep(grape?.8:.63,grape?1.125:.98,age))
+  let color=mix(tint.rgb,ripe,smoothstep(grape?.8:.63,grape?1.125:.98,age.add(u.autumn.mul(.52))))
   if(grape){
     const berry=mix(mix(tint.rgb,pigment(0xa34b46),smoothstep(.43,.62,age)),ripe,smoothstep(.56,.82,age))
     color=kind.equal(4).select(berry,color)

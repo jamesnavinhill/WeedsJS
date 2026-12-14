@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {surfaceReader} from './surface.js'
 import {
   attribute,vec2,vec3,float,mix,sin,cos,smoothstep,dot,normalize,abs,length,max,texture,
   positionGeometry,normalGeometry,transformNormalToView,positionViewDirection
@@ -141,6 +142,7 @@ export function createVineyard(options={}){
     heightAt,densityAt,heightScaleAt,windExposureAt,windDirection=[.93,.36],
     variation=1,heightVariation=.16*variation,jitter=.6,receiveShadow=true,castShadow=false,growth=1
   }=options
+  const surface=surfaceReader(options.surfaceAt)
   const layout=vineyardLayout(options)
   const {training,rowSpacing:row,spacing:pitch,vinesPerBay:span,span:bay,postHeight}=layout
   const lyre=training==='lyre',double=training==='y'
@@ -157,7 +159,7 @@ export function createVineyard(options={}){
   const group=new T.Group()
   group.name='Vineyard'
   const state=fieldState(group,windDirection,height,{...options,maturity:options.maturity??vineyardProfile.maturity})
-  const {u,setConditions}=state
+  const {u}=state
   u.growth.value=growth
   const map=vineTexture(),material=vineMaterial(u,map,training),wood=trellisMaterial(u,map,lyre)
   const half=Math.floor(extent/pitch+(double?1e-8:.27)),nRows=Math.floor(extent/row+.5)
@@ -201,7 +203,7 @@ export function createVineyard(options={}){
     batch('Grapevine '+v+' · '+level,vineTemplate(v,level,training),material,windowSize*span)
   ))
 
-  function terrain(x,z){return heightAt?finite(heightAt(x,z),'heightAt result'):0}
+  function terrain(x,z){return surface?surface(x,z).height:heightAt?finite(heightAt(x,z),'heightAt result'):0}
   // Evaluate the available run independently to either side. Each arm
   // stays inside its half-cell, with extra space beside a timber post.
   function armWidth(room,besidePost,rng){
@@ -323,10 +325,15 @@ export function createVineyard(options={}){
     u.height.value=meters
     valid=false
   }
-  let lastRange=-1
+  let lastRange=-1,standing=growth
+  function setConditions(change){
+    state.setConditions(change)
+    setGrowth(standing)
+  }
   function setGrowth(stage){
-    u.growth.value=unit(stage,'growth')
-    const range=stage===0?0:stage<=.43?1:2
+    standing=unit(stage,'growth')
+    u.growth.value=u.winter.value?0:standing
+    const range=u.growth.value===0?0:stage<=.43?1:2
     if(lastRange===range)return
     lastRange=range
     for(const family of vines)for(const {mesh:{geometry}} of family){

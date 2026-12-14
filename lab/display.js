@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {plantCatalog} from 'weedsjs'
 import {labBackdrop} from './horizon.js'
 import {habitats} from './stages.js'
 
@@ -26,13 +27,13 @@ export async function createDisplay(container,gl){
     cloud:[0xdce9fe,0xdedbc3,2.88,0xfff5e1,1.03,0xb1c3ba]
   }
   function light(mode){
-    const evening=mode==='sunset',wall=key==='gateway'
+    const evening=mode==='sunset',wall=key==='gateway'||key==='windowBox'
     let [zenith,soil,skyStrength,keyColor,intensity,mist]=settings[mode]
     if(specimen){
       skyStrength*=.79;intensity*=.68
       mist=0xc4c9ad
     }
-    const wide=key==='wetland',woods=key==='woodland'
+    const wide=key==='wetland'||key==='backwater'||key==='pond'||key==='shallows',woods=key==='woodland'||key==='springWood'
     const range=specimen?7:habitats[key].range
     scene.background=new T.Color(specimen?mist:evening?0x998e88:0x91b4ca)
     scene.fog=new T.Fog(woods?0x8e9b71:mist,specimen?3.9:wall?6.6:range*.29,specimen?8:wall?17:range*(wide?1.18:.977))
@@ -66,14 +67,21 @@ export async function createDisplay(container,gl){
       sun.shadow.needsUpdate=true
       return
     }
-    const amount=mobile&&!specimen?(key==='gateway'?1.42:1.17):1
-    camera.position.setFromSpherical(orbit).multiplyScalar(amount).add(focus)
+    const amount=mobile&&!specimen?(key==='gateway'?1.42:key==='windowBox'?Math.max(1,1.31/(camera.aspect*home.radius)):1.12):1
+    camera.position.setFromSpherical(orbit).multiplyScalar(amount)
+    // On a phone, look along the lily bed so both blooms fit vertically.
+    if(key==='pond')camera.position.applyAxisAngle(camera.up,-.87*(1-T.MathUtils.smoothstep(camera.aspect,.56,1.02)))
+    camera.position.add(focus)
     if(specimen&&scene.fog){
       scene.fog.near=orbit.radius+1
       scene.fog.far=orbit.radius+5
-    }else if(key==='gateway'&&scene.fog){
+    }else if((key==='gateway'||key==='windowBox')&&scene.fog){
       scene.fog.near=orbit.radius*amount+1
       scene.fog.far=orbit.radius*amount+9
+    }else if(habitats[key]?.wide&&scene.fog){
+      const range=habitats[key].range,view=orbit.radius*amount
+      scene.fog.near=Math.max(view+.31,range*.24)
+      scene.fog.far=Math.max(view+3.4,range*.932)
     }
     camera.lookAt(focus)
     camera.updateMatrixWorld()
@@ -123,10 +131,11 @@ export async function createDisplay(container,gl){
     subject=mesh??null
     key=view;specimen=!Object.hasOwn(habitats,key);quality=q
     if(specimen){
-      const flat=['whiteClover','plantain','daisy','dandelion','stonecrop','wallFern','woodFern','lawn'].includes(view)
-      const facing=['houseVine','virginiaCreeper','ivy'].includes(view)
+      const floating=plantCatalog[view].profile.floating
+      const flat=['whiteClover','plantain','daisy','dandelion','stonecrop','wallFern','woodFern','lawn','redClover'].includes(view)
+      const facing=['houseVine','virginiaCreeper','ivy','trailingPelargonium'].includes(view)
       focus.set(0,0,0)
-      eye.set(facing?.52:.81,flat?1.46:facing?.17:.48,flat?1.94:facing?2.77:2.33)
+      eye.set(facing?.52:.81,floating?2.2:flat?1.46:facing?.17:.48,floating?1.61:flat?1.94:facing?2.77:2.33)
     }else{
       focus.fromArray(habitats[key].target)
       eye.fromArray(habitats[key].eye)
@@ -137,11 +146,11 @@ export async function createDisplay(container,gl){
   }
   function drag(dx,dy,zoom=1){
     if(guiding)return
-    const wall=key==='gateway'
+    const wall=key==='gateway'||key==='windowBox'
     orbit.theta-=dx*.006
     if(wall)orbit.theta=T.MathUtils.clamp(orbit.theta,-.91,.91)
     orbit.phi=T.MathUtils.clamp(orbit.phi+dy*.004,.148,wall?1.71:1.506)
-    orbit.radius=T.MathUtils.clamp(orbit.radius*zoom,home.radius*(wall?.37:.285),home.radius*(wall?1.17:1.89))
+    orbit.radius=T.MathUtils.clamp(orbit.radius*zoom,home.radius*(wall?.37:.285),Math.max(home.radius*(wall?1.17:1.89),habitats[key]?.wide??0))
     place()
   }
   function draw(){
@@ -151,6 +160,15 @@ export async function createDisplay(container,gl){
     canvas.dataset.backend=renderer.backend.isWebGPUBackend?'WebGPU':'WebGL 2'
   }
   return {renderer,scene,camera,canvas,setup,draw,drag,light(mode){light(mode);place()},resize,frameSpecimen,
+    range:()=>camera.position.distanceTo(focus),
+    distance(active){
+      orbit.copy(home)
+      if(active&&habitats[key]?.wide){
+        orbit.radius=habitats[key].wide
+        orbit.phi=key==='vineFloor'?1.28:key==='pond'||key==='shallows'?.94:key==='cottage'?1.12:1.32
+      }
+      place()
+    },
     editPath(active){guiding=active;resize()},
     invalidateShadow(){sun.shadow.needsUpdate=true},
     reset(){orbit.copy(home);place()}}

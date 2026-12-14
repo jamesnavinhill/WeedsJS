@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {plantCatalog,sampleClimberPath} from 'weedsjs'
+import {plantCatalog,plantSeasons,sampleClimberPath} from 'weedsjs'
 import {habitats,buildHabitat,buildSpecimen,housePath} from './stages.js'
 import {createDisplay} from './display.js'
 
@@ -14,9 +14,13 @@ let site=standing,species=own(plantCatalog,params.get('species'))?params.get('sp
 let lod=params.get('lod')??'near',variant=Math.floor(param('variant',0,0,2)),wire=false
 let pause=params.has('pause'),quality=params.get('q')==='0'?0:1
 let growth=param('growth',100,0,100)/100
-const cut=.022
+const cutHeight=()=>species?plantCatalog[species].profile.cutHeight??.022:site==='hayfield'?.035:.022
+const defaultSeason=key=>habitats[key]?.season??'peak'
+let season=plantSeasons.includes(params.get('season'))?params.get('season'):species?'peak':defaultSeason(site)
+let fruit=param('fruit',100,0,100)/100
+let wide=params.has('wide')&&!species&&!!habitats[site].wide
 const ageFor=key=>key==='houseVine'||key==='vineyard'||key==='bramble'?.86:
-  key==='virginiaCreeper'?.89:key==='maize'?.93:plantCatalog[key].group==='crop'?.61:.46
+  plantCatalog[key].profile.pads?.54:key==='redCurrant'?.68:key==='shrubRose'?.6:key==='virginiaCreeper'?.89:key==='maize'?.93:plantCatalog[key].group==='crop'?.61:.46
 let age=param('maturity',100*(species?ageFor(species):habitats[site].age),0,100)/100
 let wind=param('wind',47,0,125)/100
 const seed=Math.floor(param('seed',0,0,2147483647))
@@ -31,8 +35,11 @@ function hideGuide(){
   $('#guides').toggleAttribute('hidden',!editing)
   document.body.classList.toggle('editing',editing)
 }
-const low=()=>site==='pasture'||site==='path'
+const low=()=>site==='pasture'||site==='path'||site==='hayfield'
 const catalogs=[
+  ['Hay meadow','hayfield'],['Spring bulbs','bulbs'],['Window boxes','window'],['Kitchen garden','border'],
+  ['River bank','bank'],['Floating','floating'],['Pond surface','pond'],['Shallow water','shallows'],
+  ['Spring woodland','spring'],['Dry stems','dried'],
   ['Pasture','pasture'],['Climbers','climber'],['Masonry','wall'],['Field margins','verge'],
   ['Woodland','woodland'],['Wetland','water'],['Grass','grass'],['Tall grasses','tall'],
   ['Crops','crop'],['Vineyard','vineyard'],['Wildflowers','flower'],['Understory','understory']
@@ -53,9 +60,16 @@ function button(parent,text,key,fn){
   parent.append(el)
   return el
 }
-for(const [key,h] of Object.entries(habitats)){
-  button($('#sites'),h.title,key,()=>showSite(key))
+const sites=Object.keys(habitats)
+for(const key of sites)$('#habitat').append(new Option(habitats[key].title,key))
+for(const key of plantSeasons){
+  const title=key==='peak'?'In season':key[0].toUpperCase()+key.slice(1)
+  $('#season').append(new Option(title,key))
 }
+$('#habitat').onchange=e=>showSite(e.target.value)
+function stepSite(by){showSite(sites[(sites.indexOf(site)+sites.length+by)%sites.length])}
+$('#prevSite').onclick=()=>stepSite(-1)
+$('#nextSite').onclick=()=>stepSite(1)
 $('#light').value=['cloud','sunset','noon'].includes(params.get('light'))?params.get('light'):'noon'
 $('#quality').value=String(quality)
 $('#wind').value=String(wind*100)
@@ -67,6 +81,19 @@ function labels(){
     label('#'+id+'Val',percent+'%')
   }
   label('#pause',pause?'Resume':'Pause')
+  $('#season').value=season
+  $('#wide').hidden=!!species||!habitats[site].wide
+  select('#wide',wide)
+  label('#wide',wide?'Close view':'Wide view')
+  $('#harvest').hidden=!(species?species==='redCurrant':site==='cottage')||season==='winter'
+  label('#harvest',fruit?'Harvest':'Restore')
+  $('#dormant').hidden=species?world.triangles!==0:(site!=='windowBox'&&site!=='pond')||season!=='winter'
+  if(!$('#dormant').hidden){
+    const noGrowth=species&&growth===0&&!plantCatalog[species].profile.basal
+    label('#dormant span',noGrowth?'Cut to ground':'Out of season')
+    label('#wake',noGrowth?'Restore plant':'Show in season')
+  }
+  data.season=season;data.fruit=String(fruit);data.wide=String(wide)
   label('#regrow',growing?'Stop':'Regrow')
   if(species)label('#variant','Variant '+(variant+1))
   label('#edit',editing?'Done':'Edit vine')
@@ -81,6 +108,9 @@ function url(){
   if(species){p.set('species',species);p.set('lod',lod);p.set('variant',variant)}
   if(pause)p.set('pause','')
   if(!quality)p.set('q',0)
+  if(season!==(species?'peak':defaultSeason(site)))p.set('season',season)
+  if(fruit!==1)p.set('fruit',Math.round(fruit*100))
+  if(wide)p.set('wide','')
   if(seed)p.set('seed',seed)
   const training=species==='vineyard'&&speciesOptions().training
   if(training)p.set('training',training)
@@ -93,24 +123,27 @@ function url(){
 }
 function speciesOptions(){
   const o={lod,variant,maturity:age}
+  if(season!=='peak')o.season=season
+  if(species==='redCurrant'&&fruit!==1)o.fruit=fruit
   if(seed)o.seed=seed
   if(growth!==1)o.growth=growth
-  if(plantCatalog[species].profile.basal&&growth!==1)o.cutHeight=cut
+  if(plantCatalog[species].profile.basal&&growth!==1)o.cutHeight=cutHeight()
   if(species==='vineyard'&&['arch','y','lyre'].includes(params.get('training')))o.training=params.get('training')
   return o
 }
 function prepare(reset=true){
   if(species){
     const info=plantCatalog[species]
-    if(!info.lods.includes(lod))lod='near'
+    if(!info.lods.includes(lod)&&!(lod==='stand'&&info.stand))lod='near'
     variant%=info.variants
   }
   const next=species?buildSpecimen(species,speciesOptions()):buildHabitat(site,
-    {age,quality,seed:seed||habitats[site].seed,growth,cut,path})
+    {age,quality,seed:seed||habitats[site].seed,growth,cut:cutHeight(),path,season,fruit})
   world?.dispose();world=next
   scene.add(world.group)
   if(reset)display.setup(species??site,quality,$('#light').value,world.mesh)
   else if(species)display.frameSpecimen(world.mesh)
+  if(reset&&wide)display.distance(true)
   if(species){
     world.mesh.material.wireframe=wire
     $('#singleCut').hidden=!plantCatalog[species].profile.basal
@@ -122,14 +155,16 @@ function prepare(reset=true){
     label('#title',plantCatalog[species].label)
     $('#catalog').value=species
     $('#lod').replaceChildren()
-    for(const tier of [...plantCatalog[species].lods].reverse()){
+    const tiers=[...plantCatalog[species].lods].reverse()
+    if(plantCatalog[species].stand)tiers.push('stand')
+    for(const tier of tiers){
       const el=button($('#lod'),tier[0].toUpperCase()+tier.slice(1),tier,()=>{lod=tier;prepare(false)})
       el.setAttribute('aria-pressed',String(lod===tier))
     }
   }else{
     const h=habitats[site]
     label('#title',h.title)
-    label('#kicker','Habitat '+String(Object.keys(habitats).indexOf(site)+1).padStart(2,'0')+' / 06')
+    label('#kicker','Habitat '+String(Object.keys(habitats).indexOf(site)+1).padStart(2,'0')+' / '+sites.length)
     $('#links').replaceChildren()
     for(const id of h.species){
       const a=document.createElement('a')
@@ -139,7 +174,7 @@ function prepare(reset=true){
       $('#links').append(a)
     }
   }
-  for(const b of $('#sites').children)b.setAttribute('aria-pressed',String(site===b.dataset.key))
+  $('#habitat').value=site
   document.body.classList.toggle('cut',!species&&low())
   document.body.classList.toggle('wall',!species&&site==='gateway')
   document.body.classList.toggle('single',!!species)
@@ -152,9 +187,10 @@ function prepare(reset=true){
 }
 let previousSite
 function showPlant(name,match=false){
-  if(!species)previousSite={age,growth}
+  if(!species)previousSite={age,growth,season,fruit,wide}
   if(!own(plantCatalog,name))return
   species=name;age=match?age:ageFor(name);growth=match&&plantCatalog[name].profile.basal?growth:1
+  season=match?season:'peak';fruit=match?fruit:1;wide=false
   variant=0;lod='near'
   growing=false;editing=false;prepare()
 }
@@ -162,6 +198,7 @@ function showSite(name){
   const restore=species&&name===site?previousSite:null
   site=name;species=null;age=restore?.age??habitats[name].age
   growth=restore?.growth??1;growing=false;editing=false
+  season=restore?.season??defaultSeason(site);fruit=restore?.fruit??1;wide=restore?.wide??false
   prepare()
 }
 
@@ -182,7 +219,7 @@ function draw(now){
     if(growing){
       growth=Math.min(1,growth+dt/7)
       if(growth===1){growing=false;url()}
-      world.setGrowth(growth,cut)
+      world.setGrowth(growth,cutHeight())
       labels()
       // Cache the light for ordinary wind. Refresh during regrowth at 8 Hz.
       if(Math.floor((growth-dt/7)*56)!==Math.floor(growth*56)||!growing)refresh=true
@@ -193,9 +230,10 @@ function draw(now){
   refresh=false
   display.draw()
   if(editing)arrange()
-  label('#stats',data.backend+' · '+(quality?'60':'30')+' FPS cap')
+  label('#stats',data.backend+' · '+display.range().toFixed(1)+' m · '+(quality?'60':'30')+' FPS cap')
   $('#status').hidden=true
   data.growth=growth.toFixed(4)
+  data.range=display.range().toFixed(2)
   data.frames=String(1+Number(data.frames||0))
   if(!species&&!pause&&(wind>0||growing))request()
   else data.loopRunning='false'
@@ -214,6 +252,19 @@ $('#wire').onclick=()=>{
   world.mesh.material.needsUpdate=true
   labels();request(true)
 }
+function conditions(){
+  if(species)prepare(false)
+  else{
+    world.setConditions({season,fruit})
+    labels();url();request(true)
+  }
+}
+$('#season').onchange=e=>{season=e.target.value;conditions()}
+$('#wake').onclick=()=>{season='peak';growth=1;conditions()}
+$('#harvest').onclick=()=>{fruit=fruit?0:1;conditions()}
+$('#wide').onclick=()=>{
+  wide=!wide;display.distance(wide);labels();url();request(true)
+}
 $('#light').onchange=e=>{display.light(e.target.value);url();request(true)}
 $('#quality').onchange=e=>{quality=Number(e.target.value);prepare()}
 $('#pause').onclick=()=>{pause=!pause;labels();url();request()}
@@ -228,14 +279,14 @@ $('#age').onchange=()=>{if(species)prepare(false);else url()}
 function cutTo(value,play=false){
   growth=value;growing=play
   if(growing)pause=false
-  world.setGrowth(value,cut);labels();url();request(true)
+  world.setGrowth(value,cutHeight());labels();url();request(true)
 }
 $('#growth').oninput=e=>cutTo(+e.target.value/100)
 $('#mow').onclick=()=>cutTo(0)
 $('#regrow').onclick=()=>cutTo(growing?growth:growth>=1?0:growth,!growing)
 $('#reset').onclick=()=>{
   if(editing){path=housePath();prepare(false)}
-  else{display.reset();request(true)}
+  else{wide=false;display.reset();labels();url();request(true)}
 }
 
 async function copy(code){

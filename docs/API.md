@@ -2,9 +2,9 @@
 
 [Field lab](https://maxliebscher.github.io/WeedsJS/) · [Plant library](https://maxliebscher.github.io/WeedsJS/plants.html) · [Quick start](../README.md#quick-start) · [Light study](https://maxliebscher.github.io/WeedsJS/example.html)
 
-[Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Performance](#costs-and-limits)
+[Plants](#individual-plant-geometry) · [Terrain](#terrain-and-fixed-roots) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Performance](#costs-and-limits)
 
-[Individual geometry](#individual-plant-geometry) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Mowing](#ground-cover-and-mowing) · [Wall plants](#wall-plants)
+[Individual geometry](#individual-plant-geometry) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Wall plants](#wall-plants)
 
 ## Individual plant geometry
 
@@ -33,6 +33,15 @@ All plants are rooted at the local origin in meters, with Y pointing up. A wall 
 
 | Group | Catalog keys |
 | --- | --- |
+| Hay meadows | `greatBurnet`, `brownKnapweed`, `redClover`, `oxeyeDaisy` |
+| Spring bulbs | `grapeHyacinth` |
+| Window boxes | `trailingPelargonium`, `uprightGeranium`, `nasturtium` |
+| Kitchen gardens | `lavender`, `calendula`, `dahlia`, `redCurrant`, `shrubRose` |
+| Quiet water | `meadowsweet`, `purpleLoosestrife`, `duckweed` |
+| Pond surface | `whiteWaterLily`, `yellowPondLily`, `frogbit`, `pondweed`, `waterCrowfoot` |
+| Shallow water | `arrowhead`, `floweringRush`, `marshMarigold` |
+| Spring woodland | `wildGarlic`, `woodAnemone`, `fiddlehead` |
+| Winter margins | `teasel`, `thistle`, `dryStems` |
 | Low cover | `whiteClover`, `daisy`, `plantain`, `dandelion` |
 | Wall climbers | `ivy`, `virginiaCreeper`, `houseVine` |
 | Masonry joints | `stonecrop`, `wallFern` |
@@ -47,7 +56,7 @@ All plants are rooted at the local origin in meters, with Y pointing up. A wall 
 
 The integer `variant` ranges from 0 to `variants - 1`. Reeds have two common reed variants. Cattail has its own entry. An optional integer `seed` varies individual details in generators that use a random stream. The three vineyard stocks are fixed shapes. Use `training: 'arch' | 'y' | 'lyre'` to select the form. This returns the stock without posts, wires or ground cover. For a facade use `houseVine`.
 
-The neutral pose bakes growth, cut height, maturity, wetness and drought. It excludes view-dependent effects, terrain, wind and contact. Normals and linear colors are ready to use. The field factories below animate the same source forms with per-instance variation. A standard material will respond to a scene differently from the field's thin-leaf shader.
+The neutral pose bakes growth, cut height, maturity, wetness, drought, season and fruit retention. It excludes view-dependent effects, terrain, wind and contact. Normals and linear colors are ready to use. The field factories below animate the same source forms with per-instance variation. A standard material will respond to a scene differently from the field's thin-leaf shader.
 
 ### Buffers for another renderer
 
@@ -75,7 +84,7 @@ const detail = plant.material.map ? getPlantMap(plant.material.map) : null
 | `index` | Uint16 or Uint32 triangle indices. Element counts are given by `components` for the vertex channels. |
 | `bounds` | `min` and `max` triples covering only referenced vertices. Fully absent geometry has empty arrays and zero bounds. |
 
-`material` includes the color space, two-sided flag, roughness, metalness and optional detail map key. `getPlantMap('tissue')` and `getPlantMap('vine')` generate 256 × 256 linear RGBA data on demand. The returned record includes channel labels, wrap mode, dimensions and pixel bytes. These are detail masks. Use vertex colors as the base color. Cache one copy of each required map in your asset manager.
+`material` includes the color space, two-sided flag, roughness, metalness and optional detail map key. `getPlantMap('tissue')` and `getPlantMap('vine')` generate 256 × 256 linear RGBA data on demand. The 128 × 128 `pad` map packs flecks, radial veins, petal folds and the leaf rim. The returned record includes channel labels, wrap mode, dimensions and pixel bytes. These are detail masks. Use vertex colors as the base color. Cache one copy of each required map in your asset manager.
 
 ### Original template attributes
 
@@ -90,6 +99,99 @@ console.log(pos.getX(visibleIndices[0]))
 ```
 
 This is the low-level, unposed template used by the procedural systems. Select the draw range using **index** offsets `start` and `count`. Attributes can be interleaved, so respect `data.stride`, `offset` and `itemSize`, or use the standard attribute getters. Crop and wild plants use `tint` (fresh linear RGB and transmission), `ripeTint`, `organ` (part, longitudinal fraction, lateral coordinate, emergence), `hinge` (attachment and tier) and optional `anchor`. Maize and sunflowers include `curl` and `curlNormal` morph offsets. In a vineyard template, `spur` stores the shoot origin and part, `hinge` the local attachment and birth, and `organ` the detail UVs, tone and exposure. Grass uses parametric ribbon positions and a `shape` direction, blade number and role. Use `getPlantData` for conventional XYZ geometry.
+
+## Terrain and fixed roots
+
+Grass, field crops, wild plants, vineyards and biomes accept `surfaceAt(x, z, out)`. Use the same triangle to interpolate the local ground height and its upward normal. One callback replaces the height and four neighbouring height samples that grass otherwise needs for a slope. Masks reject candidates first. A stationary camera does not resample the terrain during wind or growth updates.
+
+```js
+import { createGrass } from 'weedsjs'
+
+const sward = createGrass({
+  extent: 24,
+  surfaceAt(x, z, out) {
+    // An analytic plane. A terrain system can fill both fields from one hit.
+    out.height = 0.1 * x - 0.04 * z
+    out.normal.set(-0.1, 1, 0.04).normalize()
+  }
+})
+```
+
+You can also return `{ height, normal }`. Use a vector or an XYZ array. All values must be finite and the normal must have a positive Y component. The generator reuses `out` for the next root. `surfaceAt` takes precedence over `heightAt`. Grass and low foliage follow the slope near the root. The upper canopy grows upright. Vineyard posts and stocks take the sampled height and stay vertical.
+
+Pass `roots` to `createWildPlant` or `createUnderstory` for exact placement. The array replaces the automatic lattice, density masks and spacing checks. Give each plant local `x` and `z` in meters. Optional fields are `y`, positive `scale` (default 1), `yaw` in radians (default 0, positive turns +X towards +Z), `variant` and `vigor` from 0 to 1. For fixed roots the position seed selects the variant. Explicit `y` skips terrain sampling. Supply a new array when rebuilding a changed planting.
+
+## Distant stands
+
+```js
+import { createWildPlant } from 'weedsjs'
+import { getStandData, createStandGeometry } from 'weedsjs/geometry'
+
+const roots = Array.from({ length: 16 }, (_, i) => ({
+  x: (i - 7.5) * 0.53, z: 0.08 * Math.sin(i),
+  yaw: i * 2.4, variant: i % 3
+}))
+
+// A moving camera in the field renderer
+const bed = createWildPlant({ species: 'lavender', roots, distance: 36, standAt: 10 })
+scene.add(bed.group)
+bed.update(camera, seconds, 0.45)
+
+// The same layout as a static mesh or as raw arrays for another renderer
+const geometry = createStandGeometry('lavender', { roots })
+const patch = getStandData('lavender', { roots, season: 'summer' })
+console.log(patch.roots, patch.lod, patch.index.length / 3)
+```
+
+The two geometry calls are alternatives for a host that manages its own chunks. They bake one indexed draw per species and patch. Each variant is built once per call. Positions and joints include each root transform. The arrays follow the [single-plant layout](#buffers-for-another-renderer) and switch to 32-bit indices above 65,535 vertices. A baked patch stores its root count in `roots` or `geometry.userData.roots`. It has no animated wind, contact, lighting, per-instance vigor or camera fades. Cache the result per chunk and dispose of the geometry when unloading it.
+
+`plantCatalog[key].stand` indicates a compact representation for wild and understory plants. It preserves the indexed detail levels in `lods` and adds the string selector `lod: 'stand'`. The shape groups leaves, stems and flower heads separately, keeping their height, pigment and growth channels. For other species the batch helpers use `'far'` by default. Pass `lod: 'near'` or any supported level to bake the same roots at that detail.
+
+`standAt` sets the transition distance in meters for wild or understory plants. The renderer staggers a short overlap per root and narrows each layer around its attachment. Both layers share the material and weather. This can temporarily draw two forms of a root. The 30 species in the first nine groups of the [catalog](#individual-plant-geometry) use this automatically as single-species fields. Set `standAt: false` to keep the ordinary far mesh until the distance cutoff. A custom engine can choose its own switch distance and overlap using the two baked meshes.
+
+## Seasonal collection
+
+The host controls time. Set `season` initially or pass a partial change to `setConditions`. The available values are in `plantSeasons`. The default `'peak'` presents each species in season. The winter margin starts in `'winter'`.
+
+| Season | Effect |
+| --- | --- |
+| `spring` | Grape hyacinth, wild garlic, wood anemone and fiddleheads join the persistent layers. |
+| `summer` | The spring layer recedes. Mature wood ferns, grass and perennial cover stay. |
+| `autumn` | Foliage cures and deciduous wall leaves turn. Use maturity to set flowers and fruit. |
+| `winter` | Window box plants, calendula and floating cover disappear. Old wood, standing stems, evergreen foliage and some seed heads remain. Snow, thaw and tracks belong to the host. |
+
+The geometry API takes the same season names. An absent species returns zero-length arrays and zero bounds. The unposed template exposes `present` so a custom shader can skip that draw. The raw `hinge.w` marker is −1 on a reduced stand. Red clover uses organ 1 for persistent basal leaves and organ 9 for its upper leaves.
+
+```js
+import { createWildPlant, createBiome, windowBoxLayout } from 'weedsjs'
+
+const bush = createWildPlant({
+  species: 'redCurrant', roots: [{ x: 0, z: 0 }], maturity: 0.64
+})
+bush.setConditions({ fruit: 0.5 }) // Keep a deterministic subset of racemes.
+bush.setConditions({ fruit: 0 })   // Clear the fruit and leave the canes.
+bush.setConditions({ season: 'winter' })
+
+const border = createBiome({
+  biome: 'cottage', width: 1.8,
+  edgeAt: (x, z) => 4 - Math.hypot(x, z),
+  densityAt: (x, z) => Math.abs(x) < 0.65 ? 0 : 1
+})
+
+const box = createBiome({ biome: 'windowBox', width: 1.65, seed: 41 })
+const layout = windowBoxLayout({ width: 1.65, seed: 41 })
+console.log(layout.depth, layout.roots.trailingPelargonium)
+```
+
+<p align="center">
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?species=redCurrant&amp;maturity=65"><img src="media/ripe.webp" width="32%" alt="A redcurrant bush with ripening fruit"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?species=redCurrant&amp;maturity=65&amp;fruit=0"><img src="media/picked.webp" width="32%" alt="The same bush after picking the berries"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?species=redCurrant&amp;season=winter"><img src="media/dormant.webp" width="32%" alt="The same canes in winter"></a>
+</p>
+
+Redcurrant `maturity` sets the overall ripeness. Individual racemes follow offset clocks. `fruit` ranges from 0 to 1 and defaults to 1. A fixed threshold removes whole racemes, so repeated frames and camera moves keep the same fruit. Restore the crop with `fruit: 1`. Rebuild or update the appropriate patch when your game changes the harvest.
+
+Window boxes use a 19 cm deep footprint centred on the local origin. The soil plane is Y = 0 and the outside face points along +Z. Position or rotate the group with the sill. The lab supplies the planter and facade. `windowBoxLayout` returns the three root arrays for placing the same mix in another renderer.
 
 ## Ground cover and mowing
 
@@ -117,16 +219,46 @@ const singleSpecies = createWildPlant({ species: 'plantain', extent: 2 })
 
 Use `createWildPlant` for a single-species stand from low cover, masonry, margins, woodland or wet ground. It shares the field controls, masks and lifecycle. `wildPlantProfiles` exposes the nominal sizes, protected root gaps and planting distances. The default pasture mixes a short sward with patches of clover, daisies, broadleaf plantain and dandelions. A negative `edgeAt` value marks the path. Density fades across a narrow transition at its edge. Set `disturbanceAt` to increase wear beside an entrance.
 
-A cut shortens exposed stems while preserving the original basal leaves, petioles and roots. Protected leaves can project above the cut plane. At zero growth the four low species retain their crowns. A dandelion at full growth opens yellow around `maturity: 0.45` and carries a pale seed head around `0.95`. Local vigor spreads that transition over a stand. `growth` and `maturity` are independent. Changing either keeps the seeded roots. A mixed pasture leaves short grass below broad rosettes and checks the spacing between plantain, dandelions and the smaller plants when a tile fills. Later calls to `setGrowth` keep the latest cut height until you pass another one.
+A cut shortens exposed stems while preserving the original basal leaves, petioles and roots. Protected leaves can project above the cut plane. At zero growth the four low species and red clover retain their crowns. Red clover has a default cut height of 3.5 cm. Its upright shoots return during regrowth. A dandelion at full growth opens yellow around `maturity: 0.45` and carries a pale seed head around `0.95`. Local vigor spreads that transition over a stand. `growth` and `maturity` are independent. Changing either keeps the seeded roots. A mixed pasture leaves short grass below broad rosettes and checks the spacing between plantain, dandelions and the smaller plants when a tile fills. Later calls to `setGrowth` keep the latest cut height until you pass another one.
 
 | Biome | Planting behavior |
 | --- | --- |
+| [`hayfield`](https://maxliebscher.github.io/WeedsJS/plants.html?site=hayfield) | Great burnet favors damp ground. Oxeye daisies occupy the drier patches. Brown knapweed and red clover mix through the sward. Use `setGrowth(0, 0.035)` to mow. |
+| [`vineFloor`](https://maxliebscher.github.io/WeedsJS/plants.html?site=vineFloor) | Short grass and spring hyacinths avoid wheel ruts and stocks. `rowSpacing` defaults to 2.25 m and `alleys` to `'alternate'`. Add your own vineyard with matching spacing. |
+| [`windowBox`](https://maxliebscher.github.io/WeedsJS/plants.html?site=windowBox) | One shallow row of trailing pelargoniums and upright geraniums, with a nasturtium accent on wider sills. `width` defaults to 1.65 m. |
+| [`cottage`](https://maxliebscher.github.io/WeedsJS/plants.html?site=cottage) | Lavender along the rim, calendula and dahlias behind it, then currants and roses. Use `edgeAt` from zero to `width` for a bed and `densityAt` to leave paths open. |
+| [`backwater`](https://maxliebscher.github.io/WeedsJS/plants.html?site=backwater) | Meadowsweet, purple loosestrife and sedge meet at `edgeAt = 0`. Duckweed sits at `waterLevel` in meters on the negative side. Set `flowAt(x,z)` in [0, 1]. Values of 0.23 or more exclude island roots. For an open channel, pass `channelAt` as described [below](#ponds-and-shallow-water). |
+| [`pond`](https://maxliebscher.github.io/WeedsJS/plants.html?site=pond) | White and yellow lilies, frogbit, floating pondweed and water crowfoot. Arrowhead, flowering rush and marsh marigolds share the [shallows](https://maxliebscher.github.io/WeedsJS/plants.html?site=shallows). |
+| [`springWood`](https://maxliebscher.github.io/WeedsJS/plants.html?site=springWood) | A spring carpet of garlic, wood anemone and rolled fiddleheads under wood ferns. |
+| [`winterEdge`](https://maxliebscher.github.io/WeedsJS/plants.html?site=winterEdge) | Dry teasel, thistle and broken grasses. Supply `edgeAt` to limit the seed stands to a verge. |
 | `pasture` | Low cover for grazing, worn paths and driveways. Omit `edgeAt` for an uninterrupted pasture. |
 | `verge` | Wild carrot, chicory, viper's bugloss, great mullein and yarrow. A signed `edgeAt` restricts the flowers to a strip of the requested `width`. |
 | `woodland` | Wood fern colonies on damp ground and yarrow in lighter gaps. |
 | `wetland` | Cattails, rushes, sedges and yellow flag iris. The zero contour of `edgeAt` is the bank, with negative distances on the water side. Supply `moistureAt` for an explicit moisture map. The scene owns the water surface. |
 
 `sample(x, z)` reports deterministic local weights before the individual root checks. Density, edge and moisture callbacks are sampled as tiles populate. The root checks leave room for crowns. Leaves and stems can still overlap.
+
+### Ponds and shallow water
+
+```js
+import { createBiome } from 'weedsjs'
+
+const edgeAt = (x, z) => x + 0.3 * Math.sin(z)
+const pond = createBiome({
+  biome: 'pond', seed: 288, extent: 8, waterLevel: 0.25,
+  edgeAt,
+  depthAt: (x, z) => Math.max(0, -0.5 * edgeAt(x, z)),
+  flowAt: (x, z) => z < -3 ? 0.6 : 0,
+  channelAt: (x, z) => edgeAt(x, z) + 3.5
+})
+scene.add(pond.group)
+pond.update(camera, seconds, 0.4)
+```
+
+- **Shoreline** · `edgeAt(x,z)` is negative in water and positive on land. `width` defaults to 4.2 m. The host draws the water and terrain.
+- **Depth** · `depthAt(x,z)` returns a nonnegative depth in meters. Omit it for a gentle bank that gains 0.51 m of depth per meter from the edge. Roots in the shallows use `surfaceAt` or `heightAt` when supplied. Otherwise their height is `waterLevel - depth`.
+- **Floating cover** · Roots of floating species sit at `waterLevel` (default 0). Their local Y origin is the water surface. Geometry covers the visible plant above it. Use a small positive offset if your water mesh has moving crests. Large lilies share planting sites and leave gaps for smaller plants.
+- **Open water** · `flowAt(x,z)` from 0 to 1 fades out floating cover. A value of 0.23 or more excludes its roots. For a clear channel, supply `channelAt(x,z)` as the signed distance in meters from its boundary, positive outside the channel. Both `pond` and `backwater` reserve extra space for the spread and drift of floating leaves. Allow more room for oversized plants.
 
 ## Wall plants
 
@@ -304,6 +436,8 @@ For custom placement use `createTrackProfile({ rowSpacing: 2.25, wear: .78, alle
 
 ## Biomes
 
+`biomeProfiles` lists 19 recipes. See [ground cover and mowing](#ground-cover-and-mowing) for the twelve plant communities and the table below for the other seven field recipes.
+
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/?biome=tracks&amp;wide"><img src="media/tracks.webp" width="32%" alt="Field tracks"></a>
   <a href="https://maxliebscher.github.io/WeedsJS/?biome=garden&amp;view=near"><img src="media/garden.webp" width="32%" alt="Hollyhocks and sage in a garden bed"></a>
@@ -399,6 +533,7 @@ Pass `true` as the fifth argument of `update` for wind, pigment and contact in R
 | --- | --- |
 | `style` | `'meadow'`, `'painterly'` or `'lawn'`. Numeric 0, 1 and 2 also work. |
 | `extent` | Half-width in local meters. The default 18 covers a 36 × 36 m square centered on the origin. |
+| `surfaceAt(x,z,out)` | One hit for height and normal. See [terrain and fixed roots](#terrain-and-fixed-roots). |
 | `heightAt(x,z)` | Ground height in local meters. Defaults to zero. Sample the same height field as your terrain. |
 | `densityAt(x,z)` | Acceptance probability from 0 to 1. Use 0 under paths, buildings and water. Blade tips can lean beyond a boundary. |
 | `heightScaleAt(x,z)` | Local length multiplier after clustering. Use 1 for full height, 0.25 for a short verge and 0 to omit the tuft. |
@@ -525,6 +660,8 @@ Use `extent: 512, distance: 52` for a 1,024 m square with a 52 m moving window. 
 At the default nominal range, short grass in a border or beneath vines ends at 14 m on High and 10 m on Eco. The upper canopy continues past it. Longer explicit ranges above 22 m extend both layers. The first call can take longer than a frame. Prepare a field before revealing it. Test camera travel as well as standing still. A single shared 256 × 256 single-channel mipmapped texture supplies ground variation for biomes, potato and beet fields when their ground color nodes are requested. Dispose of each field when retiring it.
 
 ## Lab controls
+
+In the [plant library](https://maxliebscher.github.io/WeedsJS/plants.html?site=hayfield), use the habitat selector or the arrows to switch scenes. **Wide view** pulls back for a stand comparison. **Harvest** changes the currants in the kitchen garden or the individual shrub. Select **Spring** in the vineyard to reveal the bulbs. The specimen view supports links such as `?species=lavender&lod=stand` and `?species=redCurrant&maturity=65&fruit=0`.
 
 The lab starts with six panels. Use **Crops 7–12** to change sets. Each set includes six of the twelve plots, counting the vineyard. Choose **Grass** for the three grass presets or **Biomes** for the flower strip and mixed habitats. Select a plant name to fill the viewport, then **Compare all** to return. Use **Tune → Rows** for planting distance and jitter or **Tune → Surface** for weather, maturity and inspection modes. UI values use percentages. **Light study** opens the selected plant and copies all three surface values. With multiple plants visible it starts with the first one.
 

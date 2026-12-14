@@ -62,7 +62,7 @@ try{
   assert.equal((await idle()).growth,hold.growth)
   await slide('growth',100)
   for(const name of ['path','verge','woodland','wetland','gateway']){
-    await p.click('#sites [data-key='+name+']')
+    await p.selectOption('#habitat',name)
     assert.equal((await shot(name)).site,name)
   }
   await p.click('#edit')
@@ -80,6 +80,56 @@ try{
   const sample=await p.textContent('#code')
   assert.ok(sample.includes('houseVine')&&!sample.includes('[0.02,2.85]'))
   await p.click('#dismiss');await p.click('#reset');await p.click('#edit')
+
+  assert.equal(await p.locator('#habitat option').count(),15)
+  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','springWood','winterEdge']){
+    await p.selectOption('#habitat',name)
+    const view=await shot(name)
+    assert.equal(view.site,name)
+    assert.ok(+view.triangles<1800000,name+' triangle budget')
+    if(name==='hayfield'){
+      await p.click('#mow')
+      assert.equal(+(await idle()).growth,0)
+      await slide('growth',100)
+      await p.click('#wide')
+      const wide=await shot('hayfield-wide')
+      assert.equal(wide.planted,view.planted)
+      assert.ok(+wide.range>9)
+      await p.click('#wide')
+    }
+    if(name==='cottage'){
+      await p.click('#harvest')
+      assert.equal((await idle()).fruit,'0')
+      await p.click('#harvest')
+      assert.equal((await idle()).fruit,'1')
+    }
+    if(name==='windowBox'){
+      await p.selectOption('#season','winter')
+      await idle()
+      assert.equal(await p.isVisible('#wake'),true)
+      await p.click('#wake')
+      assert.equal((await idle()).season,'peak')
+    }
+    if(['springWood','vineFloor'].includes(name)){
+      assert.equal(view.season,'spring')
+      await p.selectOption('#season','summer')
+      const summer=await shot(name+'-summer')
+      assert.equal(summer.planted,view.planted)
+      assert.equal(summer.season,'summer')
+      await p.selectOption('#season','spring')
+      const restored=await idle()
+      assert.equal(restored.triangles,view.triangles)
+    }
+    if(name==='winterEdge'){
+      assert.equal(view.season,'winter')
+      await p.selectOption('#light','sunset')
+      await shot('winter-sunset')
+    }
+  }
+  await p.click('#prevSite')
+  assert.equal((await idle()).site,'springWood')
+  await p.click('#nextSite')
+  assert.equal((await idle()).site,'winterEdge')
   await p.selectOption('#quality','0');await idle()
   await p.selectOption('#light','sunset');await shot('evening')
   await p.click('#specimens')
@@ -89,8 +139,27 @@ try{
     const d=await idle()
     assert.equal(d.species,key)
     assert.ok(+d.triangles>10)
-    assert.equal(await p.locator('#lod button').count(),info.lods.length)
+    assert.equal(await p.locator('#lod button').count(),info.lods.length+Number(info.stand))
   }
+  await p.selectOption('#catalog','grapeHyacinth')
+  await p.selectOption('#season','summer')
+  await idle()
+  assert.equal(await p.isVisible('#dormant'),true)
+  await p.click('#wake')
+  assert.ok(+(await idle()).triangles>10)
+  await p.selectOption('#catalog','redCurrant')
+  const crop=await shot('currants')
+  await p.click('#harvest')
+  assert.ok(+(await idle()).triangles<+crop.triangles)
+  await p.click('#copy')
+  assert.match(await p.textContent('#code'),/fruit: 0/)
+  await p.click('#dismiss')
+  await p.selectOption('#catalog','lavender')
+  await p.click('#lod [data-key=far]')
+  const full=await idle()
+  await p.click('#lod [data-key=stand]')
+  const stand=await shot('stand')
+  assert.ok(+stand.triangles<+full.triangles*.35)
   await p.selectOption('#catalog','maize')
   await p.click('#lod [data-key=macro]')
   await p.click('#variant')
@@ -105,14 +174,14 @@ try{
   await p.selectOption('#catalog','dandelion')
   await shot('narrow-specimen')
   await p.click('#habitats')
-  await p.click('#sites [data-key=pasture]')
+  await p.selectOption('#habitat','pasture')
   await shot('narrow-pasture')
   assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('button,select,input')].filter(e=>{
     const b=e.getBoundingClientRect()
     return b.width&&(b.x<-.5||b.right>innerWidth+.5||b.bottom>innerHeight+.5)
   }).map(e=>e.id||e.textContent)),[])
   assert.deepEqual(errors,[])
-  console.log(backend+' · 6 habitats, '+Object.keys(plantCatalog).length+' specimens, growth, path editing, LODs, mobile, idle frames passed')
+  console.log(backend+' · 15 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
 }finally{
   await browser.close()
 }

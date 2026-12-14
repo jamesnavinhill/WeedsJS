@@ -5,6 +5,7 @@ import {
 } from 'three/tsl'
 
 import {random,finite,positive,unit} from './seed.js'
+import {seasonName,seasonalDrying} from './seasons.js'
 export {random,cellSeed,finite,positive,unit} from './seed.js'
 
 // Optional shared weather state for a changing wind. Offsets integrate the
@@ -47,13 +48,21 @@ export function fieldState(group,windDirection,height,conditions={}){
     flowX:uniform(new T.Vector4()),flowZ:uniform(new T.Vector4()),drift:uniform(new T.Vector2()),
     height:uniform(height),growth:uniform(1),gusts:uniform(1),
     contact:uniform(new T.Vector2()),press:uniform(0),radius:uniform(.53),debug:uniform(0),
-    wet:uniform(0),stress:uniform(0),ripe:uniform(.5)
+    wet:uniform(0),stress:uniform(0),ripe:uniform(.5),
+    winter:uniform(0),autumn:uniform(0),fruit:uniform(1)
   }
-  function setConditions({wetness=u.wet.value,drought=u.stress.value,maturity=u.ripe.value}={}){
+  let current='peak'
+  function setConditions({wetness=u.wet.value,drought=u.stress.value,maturity=u.ripe.value,
+    season=current,fruit=u.fruit.value}={}){
     // Validate the entire change before touching uniforms.
     unit(wetness,'wetness')
     unit(drought,'drought')
     unit(maturity,'maturity')
+    unit(fruit,'fruit')
+    current=seasonName(season)
+    u.winter.value=Number(season==='winter')
+    u.autumn.value=seasonalDrying(season)
+    u.fruit.value=fruit
     u.wet.value=wetness
     u.stress.value=drought
     u.ripe.value=maturity
@@ -103,7 +112,7 @@ export function fieldState(group,windDirection,height,conditions={}){
     u.debug.value=debug==='surface'?2:debug==='normals'?3:debug?1:0
     return eye
   }
-  return {u,update,setConditions}
+  return {u,update,setConditions,get season(){return current}}
 }
 
 export function gustNode(root,u,lag,ripple=1){

@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>WeedsJS · Plant library</title>
-<meta name="description" content="Walk through six planted habitats, train a grapevine over a gate and inspect the geometry of each species.">
+<meta name="description" content="Walk through fifteen planted habitats, train a grapevine over a gate and inspect the geometry of each species.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2311261d'/%3E%3Cpath fill='%23dbee99' d='M14 26Q12 16 6 11Q12 12 16 20Q16 10 23 5Q19 13 19 21Q22 15 28 14Q23 18 21 26Z'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--glass:#132019eb;--ink:#f7f7e9;--muted:#e4e6d9;--lime:#e2f2ac;--stroke:#ecffdf38;--pad:clamp(18px,3vw,46px)}
@@ -51,8 +51,17 @@ h1{font:italic clamp(40px,4.1vw,69px)/1.04 Georgia,serif;letter-spacing:-.045em;
 .actions{display:flex;gap:8px}.actions button{flex:1;padding:7px 12px;background:#ffffff0d;font-size:13px}
 .actions button.strong,.actions button[aria-pressed=true]{background:var(--lime)}
 .dock{display:flex;align-items:center;justify-content:space-between;gap:12px}
-#sites{overflow-x:auto;max-width:100%;pointer-events:auto;scrollbar-width:none}
-#sites::-webkit-scrollbar{display:none}
+#sites{pointer-events:auto;max-width:100%;min-width:0}
+#sites select{padding:7px 8px;min-width:0;border:0;text-align:center;color:var(--lime)}
+#dormant{position:absolute;top:39%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:12px;padding:17px 22px;background:var(--glass);border-radius:18px;border:1px solid var(--stroke);z-index:2;white-space:nowrap}
+#dormant button{color:var(--lime);padding:7px 14px}
+.conditions{align-items:center;gap:5px}
+.conditions select{background:#ffffff0d;flex:1;font-size:13px;border-radius:20px;padding:7px 6px}
+.conditions select:only-child{width:100%}
+.conditions button{padding-inline:7px}
+.conditions select option{background:#17251d}
+#links a.away{opacity:.68}
+body.editing .conditions{display:none}
 #catalog{max-width:260px}
 #lod{gap:2px}
 #quality,#wire{font-size:13px;min-width:74px}
@@ -85,7 +94,8 @@ pre{margin-bottom:0;font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;ov
  .controls label{grid-template-columns:58px 1fr 32px;gap:6px;font-size:12px}
  .controls input{height:19px}
  .actions{gap:5px}.actions button{padding:6px 8px;font-size:12px}
- #sites{border-radius:18px;display:grid;grid-template-columns:repeat(3,1fr);flex:1}
+ #sites{flex:1;justify-content:space-between}#sites select{flex:1}
+ .conditions{grid-column:1/-1}.conditions select{font-size:12px;padding:5px 8px}
  #sites button{padding:7px 5px}
  .dock{gap:6px}
  .dock .tools{display:block}
@@ -98,7 +108,12 @@ pre{margin-bottom:0;font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;ov
  :root{--pad:13px}
  .brand{gap:6px}.brand a{padding-left:6px}.brand strong{font-size:22px}
  #mode{font-size:13px}
- #sites{font-size:11.5px;line-height:1.04}#sites button{white-space:normal;min-height:34px;padding:4px 3px}
+ #sites{font-size:12px;line-height:1.04}#sites button{min-height:31px;padding:4px 12px}
+ #sites select{padding:6px 0}
+ #sites option{font-size:14px}
+ #lod button{padding-inline:6px}
+ .conditions{gap:5px}
+ .controls:has(#singleCut:not([hidden])) .solo.actions{grid-column:1/-1}
  .controls{gap:8px 12px;padding:10px 12px;margin-top:12px}
  .controls label{display:grid;grid-template-columns:1fr auto;gap:3px;line-height:1}
  .controls input{grid-row:2;grid-column:1/-1}
@@ -115,10 +130,11 @@ pre{margin-bottom:0;font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;ov
  .controls label{display:grid;grid-template-columns:1fr auto;gap:1px;font-size:11px}
  .controls input{grid-row:2;grid-column:1/-1;height:16px}
  .actions button{font-size:11px;padding:4px 7px}
+ .conditions{grid-column:1/-1}.conditions select{font-size:11px;padding:4px 7px}
  #links{font-size:11px}#sites{display:flex;font-size:12px;flex:0 1 auto}
  #sites button{padding:6px 8px;white-space:nowrap}.brand a{display:none}
 }
-body.editing .story>div:first-child,body.editing .controls label,body.editing footer>.dock{display:none!important}
+body.editing .story>div:first-child,body.editing .controls label,body.editing .conditions,body.editing footer>.dock{display:none!important}
 body.editing .controls{display:block;width:auto;min-width:243px}
 body.editing footer{padding-top:35px}
 body.editing .story{margin:0;justify-content:center}
@@ -148,12 +164,18 @@ body.editing #guides circle{r:10px}
  <div class="tools"><select id="light" aria-label="Lighting"><option value="noon">Daylight</option><option value="sunset">Sunset</option><option value="cloud">Cloudy</option></select><button id="pause" class="mix">Pause</button></div>
 </header>
 <div id="hint"><span>Drag to orbit · Scroll to zoom</span><button id="reset">Reset</button></div>
+<aside id="dormant" hidden><span>Out of season</span><button id="wake">Show in season</button></aside>
 <div id="status" role="status">Growing…</div>
 <aside id="snippet" hidden><div><span id="copyNote">Geometry code</span><button id="dismiss">Close</button></div><pre id="code"></pre></aside>
 <footer>
   <div class="story">
    <div><div id="kicker"></div><h1 id="title"></h1><div id="links" class="mix"></div><div id="metrics" class="solo"></div></div>
    <div class="controls">
+    <div class="actions conditions">
+      <select id="season" aria-label="Season"></select>
+      <button id="wide" aria-pressed="false" hidden>Wide view</button>
+      <button id="harvest" hidden>Harvest</button>
+    </div>
     <label>Maturity<input id="age" type="range" min="0" max="100" step="1" value="54"><output id="ageVal"></output></label>
     <label class="mix">Wind<input id="wind" type="range" min="0" max="125" value="47"><output id="windVal"></output></label>
     <label class="mower">Regrowth<input id="growth" type="range" min="0" max="100" step="1" value="100"><output id="growthVal"></output></label>
@@ -163,7 +185,7 @@ body.editing #guides circle{r:10px}
    </div>
   </div>
   <div class="dock mix">
-    <nav id="sites" aria-label="Select habitat"></nav>
+    <nav id="sites" aria-label="Select habitat"><button id="prevSite" aria-label="Previous habitat">←</button><select id="habitat" aria-label="Habitat"></select><button id="nextSite" aria-label="Next habitat">→</button></nav>
     <div class="tools"><span id="stats"></span><select id="quality" aria-label="Quality"><option value="1">High</option><option value="0">Eco</option></select></div>
   </div>
   <div class="dock solo" id="sample">

@@ -11,6 +11,10 @@ import {vergeShape} from './verge.js'
 import {fernShape} from './ferns.js'
 import {marshShape} from './marsh.js'
 import {perennialShape} from './perennials.js'
+import {meadowFlowerShape} from './meadow-flowers.js'
+import {aquaticShape} from './aquatics.js'
+import {gardenFlowerShape} from './garden-flowers.js'
+import {springWetlandShape} from './spring-wetland.js'
 
 // Plant dimensions are artistic defaults in local meters. Spacing refers to
 // planted stalks or rosettes, independent of the model's leaf and grain count.
@@ -204,7 +208,7 @@ export function plantBuilder(species){
     }
     let count=0
     const ranges=indices.map(a=>count+=a.length)
-    if(wildPlantProfiles[species]?.basal||Object.hasOwn(climberProfiles,species)){
+    if(Object.hasOwn(wildPlantProfiles,species)||Object.hasOwn(climberProfiles,species)){
       for(const range of indices)orientFaces(range,positions,normals)
     }
     const Index=data.count>65535?T.Uint32BufferAttribute:T.Uint16BufferAttribute
@@ -243,7 +247,17 @@ export function plantBuilder(species){
       indices[level].push(k,k+i+1,k+1+(i+1)%5)
     }
   }
-  return {point,strip,fan,triangle,stalk,blade,thread,petal,heart,scale,finish}
+  // Contract a branch and every organ added with it toward one joint
+  // during a detail transition. Higher tiers retain their own pivots.
+  function mark(){return joints.length/4}
+  function attach(start,level,p){
+    if(!level||!hasBranches)return
+    for(let i=start;i<joints.length/4;i++){
+      if(joints[i*4+3]!==level)continue
+      anchors[i*3]=p.x;anchors[i*3+1]=p.y;anchors[i*3+2]=p.z
+    }
+  }
+  return {point,strip,fan,triangle,stalk,blade,thread,petal,heart,scale,finish,mark,attach}
 }
 
 function cereal(b,barley,rng){
@@ -718,7 +732,7 @@ function wildflower(b,family,rng){
 }
 
 export const helpers={vec,direction,across,step,paint,leaf,grain,flower,pod,awn,pi,turn}
-export function plantShape(kind,variant=0,seed=0){
+export function plantShape(kind,variant=0,seed=0,compact=false){
   const b=plantBuilder(kind),rng=random(0x1e8615+variant*17389+seed*65537)
   const habitat=wildPlantProfiles[kind]?.habitat
   if(kind==='maize')maize(b,rng)
@@ -732,6 +746,10 @@ export function plantShape(kind,variant=0,seed=0){
   else if(kind==='flax'||kind==='buckwheat')bloomCropShape(kind,b,rng,helpers,variant)
   else if(kind==='oats'||kind==='rye')longGrain(b,kind==='oats',rng,variant)
   else if(kind==='wheat'||kind==='barley')cereal(b,kind==='barley',rng)
+  else if(habitat==='pond'||habitat==='shallows')aquaticShape(kind,b,rng,helpers,variant,compact)
+  else if(habitat==='hayfield'||habitat==='bulbs'||habitat==='dried')meadowFlowerShape(kind,b,rng,helpers,variant)
+  else if(habitat==='window'||habitat==='border')gardenFlowerShape(kind,b,rng,helpers,variant)
+  else if(habitat==='spring'||habitat==='bank'||habitat==='floating')springWetlandShape(kind,b,rng,helpers,variant)
   else if(habitat==='pasture')groundShape(kind,b,rng,helpers,variant)
   else if(habitat==='wall'||habitat==='woodland')fernShape(kind,b,rng,helpers,variant)
   else if(habitat==='verge')vergeShape(kind,b,rng,helpers,variant)

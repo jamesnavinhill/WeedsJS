@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {surfaceReader} from './surface.js'
 import {
   attribute, uniform, vec2, vec3, vec4, float, mix, sin, cos, smoothstep,
   dot, normalize, abs, length, max, min, fract, fwidth, positionGeometry, transformNormalToView
@@ -120,7 +121,7 @@ function ripen(tint,u){
   const age=u.ripe.mul(2)
   const straw=age.sub(1).saturate().mul(.82)
   const cured=float(1).sub(float(1).sub(straw).mul(float(1).sub(u.stress.mul(.84))))
-  return mix(tint.mul(age.saturate()),1,cured)
+  return mix(tint.mul(age.saturate()),1,max(cured,u.autumn.mul(.94)))
 }
 
 function cover(profile,style,xz,u){
@@ -182,7 +183,7 @@ function bladeMaterial(style, profile, u, distance){
   const vigor=field.x.sub(.6).mul(.64).add(abs(info.w).sub(.5).mul(.47)).add(age.mul(.34))
   const progress=g.add(g.mul(float(1).sub(g)).mul(vigor))
   const leafOut=smoothstep(.04,.76,progress)
-  const stalk=lawn?float(0):max(0,shape.w).mul(info.w.lessThan(0).select(1,0)).mul(smoothstep(.55,.95,progress))
+  const stalk=lawn?float(0):max(0,shape.w).mul(info.w.lessThan(0).select(1,0)).mul(smoothstep(.55,.95,progress)).mul(float(1).sub(u.winter.mul(.76)))
   const variation=age.mul(profile.heightVariation)
   const stature=mix(float(lawn?.955:.825).add(variation),variation.mul(.68).add(1.27),stalk)
   const mature=root.w.mul(u.height).mul(stature)
@@ -363,6 +364,7 @@ export function createGrass(options={}){
   const candidates=Math.ceil(size*size*(quality?143:78)*(lawn?2:1)*density)
   const points=scatterPattern(candidates)
   const clampToField=n=>Math.max(-extent,Math.min(extent,n))
+  const surface=surfaceReader(options.surfaceAt)
   const sample=(x,z)=>finite(heightAt(x,z),'heightAt result')
   const stride=profile.shelter?17:16
   const active=new Map()
@@ -537,11 +539,17 @@ export function createGrass(options={}){
       const factor=heightScaleAt==null?1:finite(heightScaleAt(a,b),'heightScaleAt result')
       if(factor<0)throw new RangeError('heightScaleAt must return a nonnegative multiplier')
       if(!factor)continue
-      const y=sample(a,b)
-      const left=clampToField(a-.03),right=clampToField(a+.03)
-      const front=clampToField(b-.03),back=clampToField(b+.03)
-      const sx=(sample(right,b)-sample(left,b))/(right-left)
-      const sz=(sample(a,back)-sample(a,front))/(back-front)
+      let y,sx,sz
+      if(surface){
+        const root=surface(a,b)
+        y=root.height;sx=root.sx;sz=root.sz
+      }else{
+        y=sample(a,b)
+        const left=clampToField(a-.03),right=clampToField(a+.03)
+        const front=clampToField(b-.03),back=clampToField(b+.03)
+        sx=(sample(right,b)-sample(left,b))/(right-left)
+        sz=(sample(a,back)-sample(a,front))/(back-front)
+      }
       // Warp slow changes in pigment and growth to avoid a repeating grid.
       const rawX=a+profile.px,rawZ=b+profile.pz
       const px=rawX+.58*Math.sin(rawZ*.91+rawX*.42)

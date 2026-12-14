@@ -2,12 +2,14 @@ import {DataTexture,LinearFilter,LinearMipmapLinearFilter} from 'three/webgpu'
 import {dot,smoothstep,texture,vec2,vec3,vec4} from 'three/tsl'
 import {centroid} from './foliage.js'
 import {floretPixels} from './sunflower.js'
+import {padPixels} from './aquatics.js'
 
-let relief,users=0
-function floretMap(){
-  const {data,width:n}=floretPixels()
+const florets={name:'Sunflower florets, veins and rays',pixels:floretPixels,users:0}
+const pads={name:'Floating leaves',pixels:padPixels,users:0}
+function detailMap(source){
+  const {data,width:n}=source.pixels()
   const map=new DataTexture(data,n,n)
-  map.name='Sunflower florets, veins and rays'
+  map.name=source.name
   map.generateMipmaps=true
   map.minFilter=LinearMipmapLinearFilter
   map.magFilter=LinearFilter
@@ -15,15 +17,23 @@ function floretMap(){
   return map
 }
 
-function surfaceMap(material,organ){
-  relief??=floretMap()
-  users++
+function surfaceMap(material,organ,source=florets){
+  source.map??=detailMap(source)
+  source.users++
   function release(){
     material.removeEventListener('dispose',release)
-    if(--users===0){relief.dispose();relief=null}
+    if(--source.users===0){source.map.dispose();source.map=null}
   }
   material.addEventListener('dispose',release)
-  return texture(relief,centroid(vec2(organ.z.mul(.5).add(.5),organ.y)))
+  return texture(source.map,centroid(vec2(organ.z.mul(.5).add(.5),organ.y)))
+}
+
+export function attachPadDetail(material,organ){
+  const detail=surfaceMap(material,organ,pads)
+  const weights=centroid(vec2(organ.x.equal(1).select(1,0),organ.x.equal(3).select(.8,0)))
+  const relief=dot(detail.gb.mul(2).sub(1),weights)
+  const bronze=detail.r.mul(.43).add(detail.a.mul(.75)).mul(weights.x)
+  material.colorNode=material.colorNode.mul(vec3(.29,-.51,-.42).mul(bronze).add(relief).add(1))
 }
 
 // Share the leaf tissue and petal pleats with broad-leaved ground cover.

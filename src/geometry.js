@@ -1,6 +1,10 @@
 // CPU-only entry point. This graph has no renderer, shaders, DOM or texture loader.
 import {BufferAttribute,BufferGeometry,Color,Vector3,MathUtils} from 'three'
 import {finite,positive,unit} from './seed.js'
+import {placedRoots} from './surface.js'
+import {standShape} from './distance.js'
+import {seasonName,inSeason,seasonalDrying,winterLeaves,winterFruit} from './seasons.js'
+export {plantSeasons} from './seasons.js'
 import {cropProfiles,understoryProfiles,plantShape,orientFaces} from './plants.js'
 import {wildPlantProfiles,climberProfiles} from './species.js'
 import {tallGrassProfiles} from './stems.js'
@@ -8,6 +12,7 @@ import {grassProfiles,ribbons} from './blades.js'
 import {vineTemplate,vineyardProfile,vineyardLayout,vinePixels,fixingX,run} from './vine-form.js'
 import {climberShape} from './climbing.js'
 import {floretPixels} from './sunflower.js'
+import {padPixels} from './aquatics.js'
 
 const {lerp,clamp}=MathUtils
 const ramp=(a,b,x)=>MathUtils.smoothstep(x,a,b)
@@ -25,10 +30,10 @@ function register(species,profile,group,variants=3){
   const label=profile.label??names[species]??species[0].toUpperCase()+species.slice(1)
   const distances=grass?[11,6.2]:vine?[5.08,1.52]:[profile.mid,profile.detail]
   if(lods===extra)distances.push(species==='maize'?1.82:1.94)
-  const materialMap=vine?'vine':group==='understory'||Object.hasOwn(wildPlantProfiles,species)||
+  const materialMap=vine?'vine':profile.pads&&species!=='pondweed'?'pad':group==='understory'||Object.hasOwn(wildPlantProfiles,species)||
     ['sunflower','flax','buckwheat','potato','beet'].includes(species)?'tissue':null
   registry[species]=Object.freeze({species,label,group,variants,lods,distances:Object.freeze(distances),
-    height:profile.height,materialMap,profile})
+    height:profile.height,materialMap,profile,stand:Object.hasOwn(wildPlantProfiles,species)||group==='understory'})
 }
 for(const [key,p] of Object.entries(grassProfiles))register(key,p,'grass')
 for(const [key,p] of Object.entries(cropProfiles))register(key,p,'crop')
@@ -41,11 +46,12 @@ for(const [key,p] of Object.entries(wildPlantProfiles))register(key,p,p.habitat)
 for(const [key,p] of Object.entries(climberProfiles))register(key,p,'climber')
 export const plantCatalog=Object.freeze(registry)
 
-const organNames=Object.freeze(['stem','leaf','head','flower','fruit','awn','husk','kernel','cob'])
+const organNames=Object.freeze(['stem','leaf','head','flower','fruit','awn','husk','kernel','cob','upperLeaf'])
 const vineParts=Object.freeze(['stock','shoot','leaf','berry','petiole','peduncle','cane','tie','wire','spur','cut'])
 const bladeParts=Object.freeze(['base','blade','ear'])
 const groveParts=Object.freeze(['stem','leaf','tendril','flower','grape','vein','bark'])
 const dataMaps={
+  pad:{channels:['flecks','radial veins','petal folds','leaf rim'],wrap:'clamp',generate:padPixels},
   tissue:{channels:['floret relief','leaf veins','petal folds','pollen'],wrap:'clamp',generate:floretPixels},
   vine:{channels:['leaf ribs','tissue grain','reserved','bark'],wrap:'repeat',generate:vinePixels}
 }
@@ -62,18 +68,23 @@ function selection(species,o){
   const info=registry[species],variant=o.variant??0,seed=o.seed??0
   if(!Number.isInteger(variant)||variant<0||variant>=info.variants)throw new RangeError('Invalid plant variant')
   if(!Number.isSafeInteger(seed))throw new RangeError('seed must be an integer')
-  const level=Number.isInteger(o.lod)?o.lod:info.lods.indexOf(o.lod??'near')
-  const lod=info.lods[level]
+  const stand=info.stand&&o.lod==='stand'
+  const level=stand?0:Number.isInteger(o.lod)?o.lod:info.lods.indexOf(o.lod??'near')
+  const lod=stand?'stand':info.lods[level]
   if(!lod)throw new RangeError('Invalid plant detail level')
-  const growth=unit(o.growth??1,'growth'),wetness=unit(o.wetness??0,'wetness'),drought=unit(o.drought??0,'drought')
+  const season=seasonName(o.season??'peak'),fruit=unit(o.fruit??1,'fruit')
+  const dormant=season==='winter'&&species==='vineyard'
+  const requested=unit(o.growth??1,'growth')
+  const growth=dormant?0:requested,wetness=unit(o.wetness??0,'wetness'),drought=unit(o.drought??0,'drought')
   const maturity=unit(o.maturity??(species==='vineyard'?.88:info.group==='crop'?.59:.46),'maturity')
   const cutHeight=finite(o.cutHeight??info.profile.cutHeight??.022,'cutHeight')
   if(cutHeight<0)throw new RangeError('cutHeight must be nonnegative')
   const height=positive(o.height??info.height,'height')
-  const material={colorSpace:'linear-srgb',vertexColors:true,doubleSided:true,roughness:.91-.54*wetness,
+  const material={colorSpace:'linear-srgb',vertexColors:true,doubleSided:true,roughness:info.profile.floating?.64-.29*wetness:.91-.54*wetness,
     metalness:0,map:info.materialMap,organs:info.group==='grass'?bladeParts:species==='vineyard'?vineParts:
       info.group==='climber'?groveParts:organNames}
-  return {species,info,level,lod,variant,seed,material,growth,cutHeight,height,maturity,wetness,drought}
+  return {species,info,level,lod,variant,seed,material,growth,cutHeight,height,maturity,wetness,drought,
+    season,fruit,present:inSeason(info.profile,season)}
 }
 
 // Exact authoring buffers for custom shaders. Crop tiers share an index prefix.
@@ -102,6 +113,10 @@ export function getPlantTemplate(species,options={}){
   const blossom=Object.hasOwn(flowers,species)
   const shape=blossom?plantShape('wildflowers',flowers[species],seed+variant):
     plantShape(species,variant,seed)
+  if(selectionData.lod==='stand'){
+    const reduced=standShape(species,info.profile,shape,variant,seed)
+    return {...selectionData,...reduced,start:0,count:reduced.ranges[0]}
+  }
   return {...selectionData,...shape,start:0,count:shape.ranges[level]}
 }
 
@@ -113,6 +128,9 @@ function herbPose(s){
   const sunflower=name==='sunflower',maize=name==='maize',bramble=name==='bramble',lion=name==='dandelion'
   const flowering=info.profile.blooms||bramble||name==='hollyhock'||name==='sage'||
     ['rapeseed','flax','potato','buckwheat'].includes(name)
+  const winter=s.season==='winter',autumn=seasonalDrying(s.season)
+  const leaves=winterLeaves(name,info.profile),keepSeeds=winterFruit(name)
+  const currant=name==='redCurrant'
   const morph=maize?ramp(.682,.99,age)*ramp(.68,.92,g):sunflower?ramp(.62,1,age)*ramp(.68,.92,g):0
   const {position,normal,tint,ripeTint,organ,hinge}=a
   const delta=new Vector3(),ripe=new Color()
@@ -123,11 +141,21 @@ function herbPose(s){
     const clock=basal&&!crown&&part!==0&&cut<1?g:stage
     if(!stage)return false
     let open=ramp(birth,birth+.19,clock)
+    if(part===9&&basal)open*=ramp(.03,.24,g)
     if(flowering){
-      const ripeness=age+(info.group==='understory'||info.profile.blooms!==undefined?
+      const ripeness=info.profile.pads?age:age+(info.group==='understory'||info.profile.blooms!==undefined?
         (.51-hinge.getY(i)/info.height)*.27:0)
       if(part===3)open*=ramp(.12,.4,ripeness)*(1-ramp(bramble?.47:lion?.54:.69,bramble?.70:lion?.68:.93,ripeness))
-      if(part===4)open*=ramp(bramble?.43:lion?.62:.56,bramble?.70:lion?.78:.88,ripeness)
+      if(part===4)open*=currant?ramp(.22,.42,ripeness):ramp(bramble?.43:lion?.62:.56,bramble?.70:lion?.78:.88,ripeness)
+    }
+    if(currant&&part===4&&fract(birth*173.7)>=s.fruit)return false
+    if(winter){
+      if(part===3||part===9)return false
+      if(part===1)open*=leaves
+      if(part===4){
+        if(fract(hinge.getY(i)*17.61+birth*5.31)>=keepSeeds)return false
+        open=ramp(birth,birth+.19,clock)
+      }
     }
     if(sunflower&&part>1)open*=lerp(.37,1,ramp(.08,.38,age))
     if(open<1e-5)return false
@@ -139,19 +167,29 @@ function herbPose(s){
       n.addScaledVector(delta.fromBufferAttribute(a.curlNormal,i),morph)
     }
     joint.set(hinge.getX(i),hinge.getY(i),hinge.getZ(i))
+    if(info.profile.lily&&part===3){
+      const x=p.x-joint.x,z=p.z-joint.z,reach=Math.hypot(x,z)
+      const spread=1-(1-open)*.73,lift=(1-open)*.98
+      const tilt=n.y*lift/Math.max(.0001,reach)
+      p.set(joint.x+x*spread,p.y+reach*lift,joint.z+z*spread)
+      n.set(n.x-x*tilt,n.y*spread,n.z-z*tilt)
+    }
     p.lerp(joint,1-open)
     const f=sat(p.y/info.height)
     const width=scale*lerp(.25,1,ramp(0,.64,stage))
     const rise=scale*stage*(1-drought*.09)
     p.x*=width;p.z*=width;p.y*=rise
     joint.x*=width;joint.z*=width;joint.y*=rise
-    if(part===1)p.y-=t*t*open*(drought*.082+wetness*.025)*height*stage*(basal?.12:1)
+    if((part===1||part===9)&&!info.profile.floating)p.y-=t*t*open*(drought*.082+wetness*.025)*height*stage*(basal?.12:1)
     n.y*=width/Math.max(.00001,rise)
     const leafy=name==='potato'||name==='beet'
     const cure=flowering||info.profile.blooms!==undefined
     const yellow=ramp(maize?.61:leafy?.74:cure?.71:name==='reeds'?.54:name==='hay'?.28:.22,
       maize?1.12:leafy?1.19:cure||name==='reeds'?1.02:.86,age+(1-f)*.11)*ramp(.12,.82,stage)
-    const mix=bramble&&part===4?ramp(.61,.95,age+t*.055):lerp(yellow,1,sat(drought*(.63+(1-f)*.31+Math.abs(side)*.15)))
+    const cureAmount=Math.max(autumn*(info.profile.evergreen?.44:1),sat(drought*(.63+(1-f)*.31+Math.abs(side)*.15)))
+    let mix=lerp(yellow,1,cureAmount)
+    if(part===4&&bramble)mix=ramp(.61,.95,age+t*.055)
+    if(part===4&&currant)mix=ramp(.38,.85,age+(.37-birth)*.89)
     c.fromBufferAttribute(tint,i).lerp(ripe.fromBufferAttribute(ripeTint,i),mix).multiplyScalar(1-.24*wetness)
     out.part=part;out.u=side*.5+.5;out.v=t;out.thin=tint.getW(i)*(1-drought*.33)
     return true
@@ -163,6 +201,7 @@ function climberPose(s){
   const factor=s.height/info.height,grape=new Color(0xa34b46),ripe=new Color(),tip=new Vector3()
   return (i,out)=>{
     const part=a.organ.getX(i),start=a.organ.getW(i)
+    if(s.season==='winter'&&s.species!=='ivy'&&[1,3,4,5].includes(part))return false
     const open=ramp(start,start+.062,growth)
     if(open<=.00001)return false
     const {p,n,c,joint}=out
@@ -174,7 +213,7 @@ function climberPose(s){
     c.fromBufferAttribute(a.tint,i)
     ripe.fromBufferAttribute(a.ripeTint,i)
     if(part===4)c.lerp(grape,ramp(.43,.62,age)).lerp(ripe,ramp(.56,.82,age))
-    else c.lerp(ripe,ramp(s.species==='houseVine'?.80:.63,s.species==='houseVine'?1.125:.98,age))
+    else c.lerp(ripe,ramp(s.species==='houseVine'?.80:.63,s.species==='houseVine'?1.125:.98,age+.52*seasonalDrying(s.season)))
     c.multiplyScalar(1-.21*wetness)
     out.part=part;out.u=.5+.5*a.organ.getZ(i);out.v=a.organ.getY(i);out.thin=a.tint.getW(i)
     return true
@@ -235,7 +274,7 @@ function bladePose(s){
     const k=shape.getZ(i),side=position.getX(i),ring=position.getY(i)
     const traits=(k+1)*(phase+1.19)
     const age=fract(2.17*traits)-.5,flex=fract(5.33*traits)-.5,roll=fract(7.97*traits)-.5
-    const basal=shape.getW(i)<0,ear=!lawn&&k===6&&variant===2?ramp(.55,.95,g):0
+    const basal=shape.getW(i)<0,ear=!lawn&&k===6&&variant===2?ramp(.55,.95,g)*(s.season==='winter'?.24:1):0
     const progress=g+g*(1-g)*(.235*(phase-.5)+age*.34)
     const blade=ramp(.04,.76,progress)
     const variation=age*profile.heightVariation
@@ -263,7 +302,7 @@ function bladePose(s){
     p.set(x*span+edge*ex,arc-burial,z*span+edge*ez)
     n.set(ez*Math.cos(angle)*.32+ex*side*.21-x*Math.sin(angle)*.21,.81,
       -ex*Math.cos(angle)*.32+ez*side*.21-z*Math.sin(angle)*.21)
-    const gold=sat((art?.46:.15)+age*.15+(maturity-.5)*.96+drought*.73)
+    const gold=Math.max(seasonalDrying(s.season)*.94,sat((art?.46:.15)+age*.15+(maturity-.5)*.96+drought*.73))
     tint.copy(green).lerp(dry,sat(gold*(art?.64:1)+(art?ramp(.46,.93,t)*blade*.26:0)))
     c.copy(root).lerp(tint,Math.pow(t,.88)).multiplyScalar((.81+t*.23)*(1-wetness*.24))
     out.part=ear&&t>.68?2:1;out.u=.5+.5*side;out.v=t;out.thin=.45+.36*t
@@ -285,6 +324,8 @@ function emptyAttributes(count){
 export function getPlantData(species,options={}){
   const s=getPlantTemplate(species,options)
   const {info,attributes:raw,index,start,count,material,lod,variant}=s
+  if(!s.present)return {species,lod,variant,attributes:emptyAttributes(0),components,
+    index:new Uint16Array(),material,bounds:{min:[0,0,0],max:[0,0,0]}}
   const pose=info.group==='grass'?bladePose(s):species==='vineyard'?vinePose(s):info.group==='climber'?climberPose(s):herbPose(s)
   const marked=new Int32Array(raw.position.count).fill(-1)
   const refs=index.array
@@ -350,18 +391,84 @@ export function getPlantData(species,options={}){
 }
 
 export function createPlantGeometry(species,options={}){
-  const data=getPlantData(species,options)
+  return asGeometry(getPlantData(species,options))
+}
+
+function asGeometry(data){
   const g=new BufferGeometry()
   g.name=data.species+' · '+data.lod
   for(const [key,values] of Object.entries(data.attributes)){
     g.setAttribute(key,new BufferAttribute(values,components[key]))
   }
   g.setIndex(new BufferAttribute(data.index,1))
-  g.userData={species,lod:data.lod,variant:data.variant,material:data.material}
+  g.userData={species:data.species,lod:data.lod,variant:data.variant,material:data.material}
+  if(data.roots!==undefined)g.userData.roots=data.roots
   g.computeBoundingBox();g.computeBoundingSphere()
   if(!data.index.length){
     g.boundingBox.min.setScalar(0)
     g.boundingBox.max.setScalar(0)
   }
   return g
+}
+// Bake a whole patch into one indexed draw. Template work scales with the
+// number of variants. The host can cache the result per terrain chunk and
+// choose the same footprint for the near and distant passes.
+export function getStandData(species,options={}){
+  const info=Object.hasOwn(registry,species)&&registry[species]
+  if(!info)throw new RangeError('Unknown plant species')
+  const lod=options.lod??(info.stand?'stand':'far')
+  const selected=selection(species,{...options,lod})
+  const {array,families,count}=placedRoots(options.roots,options,info.variants)
+  const templates=[]
+  let total=0,indices=0
+  for(const variant of families){
+    const t=templates[variant]??=getPlantData(species,{...options,lod,variant})
+    total+=t.attributes.organ.length
+    indices+=t.index.length
+  }
+  const attributes=emptyAttributes(total)
+  const index=total>65535?new Uint32Array(indices):new Uint16Array(indices)
+  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity]
+  let start=0,offset=0
+  for(let i=0;i<count;i++){
+    const t=templates[families[i]],a=t.attributes,k=i*12
+    const scale=array[k+3],c=array[k+4],s=array[k+5]
+    const sx=clamp(array[k+10],-1,1),sz=clamp(array[k+11],-1,1)
+    attributes.organ.set(a.organ,start)
+    attributes.transmission.set(a.transmission,start)
+    attributes.color.set(a.color,3*start)
+    attributes.uv.set(a.uv,2*start)
+    for(let j=0;j<a.position.length;j+=3){
+      const o=3*start+j
+      const skirt=info.profile.floating?0:1-ramp(.15,.55,a.position[j+1]/selected.height)
+      for(const field of ['position','joint']){
+        const values=a[field],dst=attributes[field]
+        const x=values[j]*c-values[j+2]*s,z=values[j]*s+values[j+2]*c
+        dst[o]=array[k]+x*scale
+        dst[o+1]=array[k+1]+(values[j+1]+(sx*x+sz*z)*skirt)*scale
+        dst[o+2]=array[k+2]+z*scale
+      }
+      const n=a.normal,ny=n[j+1]
+      const nx=n[j]*c-n[j+2]*s-sx*ny*skirt,nz=n[j]*s+n[j+2]*c-sz*ny*skirt
+      const inv=1/Math.hypot(nx,ny,nz)
+      attributes.normal[o]=nx*inv
+      attributes.normal[o+1]=ny*inv
+      attributes.normal[o+2]=nz*inv
+      for(let d=0;d<3;d++){
+        const value=attributes.position[o+d]
+        min[d]=Math.min(min[d],value)
+        max[d]=Math.max(max[d],value)
+      }
+    }
+    for(const n of t.index)index[offset++]=start+n
+    start+=a.organ.length
+  }
+  if(!total){min.fill(0);max.fill(0)}
+  if(options.surfaceAt)orientFaces(index,attributes.position,attributes.normal)
+  return {species,lod:selected.lod,roots:count,attributes,components,index,
+    material:selected.material,bounds:{min,max}}
+}
+
+export function createStandGeometry(species,options={}){
+  return asGeometry(getStandData(species,options))
 }

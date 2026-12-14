@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
-import {attribute,positionLocal,mix} from 'three/tsl'
-import {createBiome,createWallPlant,createPlantGeometry,random} from 'weedsjs'
+import {attribute,positionLocal,mix,texture,positionWorld,cameraViewMatrix,cameraPosition,uniform,
+  dot,vec2,vec3,vec4,float,fwidth,smoothstep as fadeBetween,cos,sin,normalize,reflect} from 'three/tsl'
+import {plantCatalog,createBiome,createVineyard,windowBoxLayout,createWallPlant,createPlantGeometry,random} from 'weedsjs'
 
 export const habitats={
   pasture:{title:'Sheep pasture',species:['whiteClover','daisy','plantain','dandelion'],
@@ -14,7 +15,25 @@ export const habitats={
   woodland:{title:'Woodland edge',species:['woodFern','yarrow'],
     target:[-.2,.37,0],eye:[.32,.89,2.25],range:9.6,shadow:3.2,age:.39,seed:409},
   wetland:{title:'Pond margin',species:['sedge','rush','cattail','yellowIris'],
-    target:[.2,.72,0],eye:[-2.37,1.21,2.74],range:12,shadow:5.2,age:.569,seed:371}
+    target:[.2,.72,0],eye:[-2.37,1.21,2.74],range:12,shadow:5.2,age:.569,seed:371},
+  hayfield:{title:'Hay meadow',species:['greatBurnet','brownKnapweed','redClover','oxeyeDaisy'],
+    target:[-.14,.493,-.25],eye:[.41,.899,2.38],range:15,shadow:4.7,age:.56,seed:253,wide:9.6},
+  vineFloor:{title:'Spring vineyard',species:['grapeHyacinth','vineyard'],
+    target:[.01,.094,-.19],eye:[-.25,.37,1.08],range:10.4,shadow:3.3,age:.48,seed:97,season:'spring',wide:4.1},
+  windowBox:{title:'Window box',species:['trailingPelargonium','uprightGeranium','nasturtium'],
+    target:[0,.015,.12],eye:[.39,.38,2.38],range:8,shadow:1.55,age:.52,seed:41},
+  cottage:{title:'Kitchen garden',species:['lavender','calendula','dahlia','shrubRose','redCurrant'],
+    target:[-.99,.453,-.46],eye:[-2.21,1.24,2.38],range:16,shadow:4.63,age:.615,seed:207,wide:10.1},
+  backwater:{title:'Still water',species:['meadowsweet','purpleLoosestrife','duckweed','sedge'],
+    target:[-.23,.584,.01],eye:[-2.91,1.58,2.56],range:14,shadow:4.9,age:.53,seed:285,wide:9.4},
+  pond:{title:'Water lilies',species:['whiteWaterLily','yellowPondLily','frogbit','pondweed'],
+    target:[-2.015,.027,.521],eye:[-2.573,1.308,1.955],range:12.4,shadow:3.6,age:.548,seed:288,wide:6.7},
+  shallows:{title:'Shallow water',species:['floweringRush','arrowhead','marshMarigold','waterCrowfoot'],
+    target:[.033,.419,.03],eye:[-2.186,1.649,1.945],range:12.4,shadow:3.6,age:.548,seed:288,wide:6.7},
+  springWood:{title:'Spring woodland',species:['wildGarlic','woodAnemone','fiddlehead','woodFern'],
+    target:[-.19,.18,-.19],eye:[.51,.79,1.27],range:10.6,shadow:2.95,age:.52,seed:193,season:'spring',wide:5.8},
+  winterEdge:{title:'Winter margin',species:['teasel','thistle','dryStems'],
+    target:[.15,.67,-.19],eye:[-.53,1.15,3.2],range:16,shadow:4.67,age:.92,seed:101,season:'winter',wide:9.6}
 }
 export const housePath=()=>[[-1.16,0],[-1.18,1.63],[-1.05,2.29],[-.66,2.68],[.02,2.85],[.82,2.74],[1.44,2.42],[2.12,2.74]]
 
@@ -24,9 +43,15 @@ const track=(x,z)=>Math.abs(x-.21*Math.sin(z*1.27)-.26)-.55
 const height=(x,z)=>Math.sin(x*3.7+.61*z)*.006+Math.cos(1.61*z-1.6*x)*.012
 const hue=n=>new T.Color(n)
 
+const isPond=name=>name==='pond'||name==='shallows'
 function relief(name){
+  if(isPond(name))return (x,z)=>{
+    const bank=rim(x,z)
+    return -.016+(bank<0?bank*.51:.106*Math.tanh(bank*2.7)+height(x,z)*smoothstep(bank,0,.4))
+  }
   if(name==='gateway')return ()=>-.012
-  if(name==='wetland')return (x,z)=>.074*Math.tanh(rim(x,z)*3.76)+height(x,z)
+  if(name==='vineFloor'||name==='cottage'||name==='springWood')return (x,z)=>height(x,z)*.51
+  if(name==='wetland'||name==='backwater')return (x,z)=>.074*Math.tanh(rim(x,z)*3.76)+height(x,z)
   if(name==='path')return (x,z)=>height(x,z)*.62+.016*smoothstep(track(x,z),-.06,.21)
   const low=name==='pasture'
   return (x,z)=>height(x,z)*(low?.48:2.18)+
@@ -51,9 +76,12 @@ function grainMap(seed,span){
 
 // These surfaces only receive plants. The library never creates terrain.
 function land(name,group,field,heightAt,span,assets){
-  const geo=new T.PlaneGeometry(span,span,174,174).rotateX(-Math.PI/2)
+  const marsh=name==='backwater'||isPond(name)
+  const grid=marsh?242:174
+  const geo=new T.PlaneGeometry(span,span,grid,grid).rotateX(-Math.PI/2)
   const p=geo.attributes.position,soil=new T.BufferAttribute(new Float32Array(p.count*4),4)
-  const brown=hue(0x93724b),ocher=hue(0xb4986a),dark=hue(0x564028),c=new T.Color()
+  const loam=hue(0x665131),moss=hue(0x52632b)
+  const brown=hue(0x93724b),ocher=hue(0xb4986a),dark=hue(0x564028),frost=hue(0xd5d3c3),c=new T.Color()
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),mask=field.sample(x,z)
     p.setY(i,heightAt(x,z))
@@ -66,22 +94,84 @@ function land(name,group,field,heightAt,span,assets){
       c.lerp(ocher,.55).multiplyScalar(.93+.084*Math.sin(34*lane+fold))
     }
     if(name==='gateway')factor=.42
-    if(name==='wetland'){
+    if(name==='vineFloor')factor=Math.max(.09,mask.soil*.97)
+    if(name==='cottage'){
+      const edge=bedEdge(x,z)
+      const inBed=smoothstep(Math.min(edge,1.94-edge,gardenPath(x,z))+.035*fold,-.03,.04)
+      c.lerp(dark,inBed*.89).lerp(ocher,(1-inBed)*.75)
+      c.lerp(loam,.37*inBed).multiplyScalar(.92+.17*fold)
+      factor=.995
+    }
+    if(name==='winterEdge'){
+      c.lerp(frost,.54+.33*Math.sin(x*2.7+.93*Math.sin(z*1.6))*Math.sin(z*2.21))
+      factor=.81
+    }
+    if(name==='wetland'||marsh){
       c.lerp(dark,.47)
       factor=Math.max(factor,1-smoothstep(rim(x,z),-.18,1.11))
     }
-    if(name==='woodland'){factor=.81-.2*mask.grass;c.lerp(dark,.85)}
+    if(marsh){
+      c.lerp(loam,.71).lerp(moss,smoothstep(rim(x,z),.01,.26)*(.37+.39*fold))
+      factor=Math.max(factor,1-smoothstep(rim(x,z),-.06,.24))
+    }
+    if(name==='woodland'||name==='springWood'){
+      factor=.81-.2*mask.grass;c.lerp(dark,.85)
+      if(name==='springWood')c.lerp(moss,.34+.41*fold).multiplyScalar(.73)
+    }
     soil.setXYZW(i,c.r,c.g,c.b,factor)
   }
   geo.setAttribute('soil',soil)
   geo.computeVertexNormals()
   const mat=new T.MeshStandardNodeMaterial({roughness:1})
   const ground=attribute('soil','vec4')
-  mat.colorNode=mix(field.groundColorNode(positionLocal.xz),ground.xyz,ground.w)
+  let tint=ground.xyz
+  if(marsh||['cottage','springWood','vineFloor','winterEdge'].includes(name)){
+    const map=grainMap(591,1)
+    assets.push(map)
+    const fine=texture(map,positionLocal.xz.mul(.59)).r
+    const coarse=texture(map,positionLocal.xz.mul(.054)).r
+    tint=tint.mul(fine.mul(1.37).add(coarse.mul(.95)).sub(.64).clamp(.55,1.32))
+  }
+  mat.colorNode=mix(field.groundColorNode(positionLocal.xz),tint,ground.w)
   const mesh=new T.Mesh(geo,mat)
   mesh.receiveShadow=true
   group.add(mesh)
   assets.push(geo,mat)
+}
+
+// A normal-only surface keeps the waterline in sync with floating leaves.
+// No scene capture or extra rendering pass. Fade subpixel ripple bands.
+function pondSurface(group,assets){
+  const geo=new T.PlaneGeometry(16,25).rotateX(-Math.PI/2)
+  const mat=new T.MeshStandardNodeMaterial({roughness:.36})
+  const time=uniform(0),breeze=uniform(.47)
+  const p=positionWorld.xz
+  const bend=sin(p.x.mul(4.1).add(p.y.mul(2.3)).sub(time.mul(.47)))
+  const wake=sin(p.y.mul(6.7).sub(p.x.mul(3.2)).add(time.mul(.71)))
+  const sample=p.add(vec2(wake,bend).mul(.049))
+  const ripple=(x,z,speed,steepness)=>{
+    const phase=dot(sample,vec2(x,z)).add(time.mul(speed))
+    const fade=float(1).sub(fadeBetween(.57,2.52,fwidth(phase)))
+    return vec2(x,z).mul(steepness/Math.hypot(x,z)).mul(cos(phase)).mul(fade)
+  }
+  const slope=ripple(5.2,12.7,.91,.025).add(ripple(-8.1,24.3,1.22,.019))
+    .add(ripple(2.4,47,-1.47,.027)).add(ripple(21.3,68.1,2.12,.024))
+    .mul(breeze.mul(.77).add(.54)).mul(wake.mul(.21).add(bend.mul(.18)).add(1))
+  const n=normalize(vec3(slope.x,1,slope.y))
+  mat.normalNode=cameraViewMatrix.mul(vec4(n,0)).xyz
+  const eye=normalize(cameraPosition.sub(positionWorld))
+  const reflection=reflect(eye.negate(),n)
+  const fresnel=float(1).sub(dot(eye,n).saturate()).pow(5).mul(.9796).add(.0204)
+  const shore=p.x.add(sin(p.y.mul(1.83)).mul(.19)).add(sin(p.y.mul(3.47).add(.4)).mul(.115))
+  const shade=fadeBetween(-1.3,-.08,shore)
+  const body=mix(vec3(.006,.039,.042),vec3(.055,.078,.028),shade)
+  const sky=mix(vec3(.59,.83,.97),vec3(.2,.48,.78),fadeBetween(.15,.83,reflection.y))
+  const bank=fadeBetween(-.37,.37,shore.add(reflection.x.mul(.81)).sub(reflection.y.mul(.54)))
+  mat.colorNode=mix(body,mix(sky,vec3(.078,.149,.061),bank),fresnel)
+  const mesh=new T.Mesh(geo,mat)
+  mesh.position.set(-6.4,-.016,0)
+  mesh.receiveShadow=true;group.add(mesh);assets.push(geo,mat)
+  return (t,w)=>{time.value=t;breeze.value=w}
 }
 
 function water(group,assets){
@@ -178,28 +268,86 @@ function gateway(group,assets,add,path,settings){
   }
 }
 
+// A shallow lip and a recessed opening give hanging stems a visible edge.
+function windowBox(group,assets,seed){
+  const {width:w,depth:d}=windowBoxLayout({seed})
+  const grain=grainMap(seed,4.2),cube=new T.BoxGeometry()
+  assets.push(grain,cube)
+  function finish(color){
+    const material=new T.MeshStandardMaterial({color,map:grain,roughness:.89})
+    assets.push(material)
+    return material
+  }
+  const clay=finish(0xb15b3c),edge=finish(0xd0784d),soil=finish(0x3e291b)
+  const plaster=finish(0xe4cfa8),stone=finish(0xb2a58b),wood=finish(0x44685e),glass=finish(0x273c3e)
+  function block(mat,w,h,d,x,y,z,cast=true){
+    const mesh=new T.Mesh(cube,mat)
+    mesh.scale.set(w,h,d);mesh.position.set(x,y,z)
+    mesh.receiveShadow=true;mesh.castShadow=cast
+    group.add(mesh)
+  }
+  block(plaster,16,10,.14,0,1.2,-.478,false)
+  block(glass,1.69,2.15,.04,0,1.05,-.38,false)
+  for(const x of [-.85,0,.85])block(wood,.055,2.18,.065,x,1.04,-.32)
+  for(const y of [.018,.72,1.41,2.08])block(wood,1.75,.041,.067,0,y,-.319)
+  for(const x of [-.92,.92])block(stone,.09,2.42,.19,x,1.025,-.32)
+  block(stone,2.04,.086,.455,0,-.213,-.195)
+  block(soil,w,.139,d,0,-.073,0)
+  for(const z of [-1,1]){
+    block(clay,w+.025,.154,.014,0,-.089,z*(d/2+.006))
+    block(edge,w+.041,.031,.023,0,.001,z*(d/2+.009))
+  }
+  for(const x of [-1,1]){
+    block(clay,.013,.154,d,x*(w/2+.006),-.089,0)
+    block(edge,.022,.031,d,x*(w/2+.009),.001,0)
+  }
+}
+
+const bedEdge=(x,z)=>3.29-Math.hypot(x,z+2.44)
+const gardenPath=(x,z)=>Math.abs(x-.16*z-1.52)-.43
+
 export function buildHabitat(key,options){
   const group=new T.Group(),fields=[],assets=[]
   const {age,quality,seed,growth,cut,path}=options
-  const source=habitats[key],wall=key==='gateway',edge=key==='path',waterSide=key==='wetland'
+  const source=habitats[key],wall=key==='gateway',edge=key==='path',pond=isPond(key),waterSide=pond||key==='wetland'||key==='backwater'
+  const box=key==='windowBox',bed=key==='cottage',lane=key==='vineFloor',spring=key==='springWood'
   const low=key==='pasture'||edge||wall
   const heightAt=relief(key),span=source.range*2.35
   const add=field=>{group.add(field.group);fields.push(field);return field}
-  const common={quality,seed,maturity:age,growth,cutHeight:cut}
-  const world=add(createBiome({...common,biome:low?'pasture':key,
-    castShadow:quality===1,extent:wall?4:source.range,distance:wall?7:source.range,
-    density:wall?.65:edge?1.19:1.02,flowers:wall?.45:waterSide?1.43:1.04,
-    heightAt,edgeAt:edge?track:waterSide?rim:undefined,
-    densityAt:wall?(x,z)=>z>.025?1:0:undefined,
+  const season=options.season??source.season??'peak'
+  const common={quality,seed,maturity:age,growth,cutHeight:cut,season,fruit:options.fruit}
+  const rowSpacing=2.25
+  const spread=pond?7.4:key==='hayfield'?8.1:spring?5.4:bed?6.6:lane?7.4:key==='winterEdge'||key==='backwater'?8.8:source.range
+  const world=add(createBiome({...common,biome:low?'pasture':pond?'pond':key,
+    castShadow:quality===1,extent:wall?4:spread,distance:wall?7:source.range,
+    density:wall?.65:edge?1.19:spring?.79:pond?1.16:1.02,flowers:wall?.45:pond?1.38:waterSide?1.43:lane?1.68:key==='hayfield'?.86:1.04,
+    heightAt:box?undefined:heightAt,edgeAt:edge?track:waterSide?rim:bed?bedEdge:key==='winterEdge'?(x,z)=>1.36-z*.73+.19*Math.sin(x*2+z*.44):undefined,
+    width:bed?1.94:undefined,rowSpacing,
+    waterLevel:pond?-.0145:-.0128,flowAt:pond?undefined:(x,z)=>smoothstep(-rim(x,z),1.04,1.42),
+    channelAt:pond?(x,z)=>rim(x,z)+3.44:undefined,
+    moistureAt:key==='hayfield'?(x,z)=>.62-.31*Math.tanh(x+.47*Math.sin(z*1.4)):undefined,
+    densityAt:wall?(x,z)=>z>.025?1:0:bed?(x,z)=>smoothstep(gardenPath(x,z),.02,.18):undefined,
     disturbance:edge?.32:undefined
   }))
-  land(key,group,world,heightAt,span,assets)
-  if(waterSide)water(group,assets)
+  if(box)windowBox(group,assets,seed)
+  else land(key,group,world,heightAt,span,assets)
+  let vines
+  if(lane)vines=add(createVineyard({...common,training:'y',growth:season==='spring'?.245:growth,
+    rowSpacing,extent:spread,distance:source.range,heightAt,castShadow:quality===1}))
+  const ripples=pond?pondSurface(group,assets):null
+  if(waterSide&&!pond)water(group,assets)
   if(wall)gateway(group,assets,add,path,common)
   return {group,
-    update(camera,time,wind){for(const f of fields)f.update(camera,time,wind)},
+    update(camera,time,wind){
+      ripples?.(time,wind)
+      for(const f of fields)f.update(camera,time,wind)
+    },
     setGrowth(g,cut){for(const f of fields)f.setGrowth(g,cut)},
     setAge(age){for(const f of fields)f.setConditions({maturity:age})},
+    setConditions(change){
+      for(const field of fields)field.setConditions(change)
+      if(vines&&change.season)vines.setGrowth(change.season==='spring'?.245:1)
+    },
     dispose(){
       group.removeFromParent()
       for(const field of fields)field.dispose()
@@ -216,6 +364,7 @@ export function buildSpecimen(species,opts){
   const mat=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness,metalness,fog:false})
   const mesh=new T.Mesh(geometry,mat)
   const group=new T.Group()
+  mesh.visible=geometry.index.count>0
   mesh.castShadow=mesh.receiveShadow=true
   group.add(mesh)
   const box=geometry.boundingBox,center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3())
@@ -223,7 +372,8 @@ export function buildSpecimen(species,opts){
   mesh.position.copy(center).multiplyScalar(-1)
   group.scale.setScalar(1/width)
   const plane=new T.PlaneGeometry(52,52).rotateX(-Math.PI/2)
-  const floor=new T.MeshStandardMaterial({roughness:1,color:0xbbbea3})
+  const floating=plantCatalog[species].profile.floating
+  const floor=new T.MeshStandardMaterial({roughness:floating?.45:1,color:floating?0x35615e:0xbbbea3})
   const ground=new T.Mesh(plane,floor)
   ground.position.y=Math.min(0,box.min.y-center.y)-.0002*width
   ground.scale.setScalar(width)

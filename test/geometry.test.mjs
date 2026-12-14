@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {Vector3} from 'three'
-import {plantCatalog,createPlantGeometry,getPlantData,getPlantTemplate,getPlantMap} from 'weedsjs/geometry'
+import {plantCatalog,createPlantGeometry,getPlantData,getPlantTemplate,getPlantMap,getStandData,createStandGeometry} from 'weedsjs/geometry'
 
 function audit(d){
   const {attributes:a,index,components,bounds,material}=d
@@ -44,17 +44,23 @@ test('standalone geometry imports and runs in Node without renderer modules or a
     const g=api.createPlantGeometry('dandelion')
     if(!g.isBufferGeometry||!g.index.count||g.isInstancedBufferGeometry)throw Error('invalid plant')
     g.dispose()
+    const field=api.createStandGeometry('lavender',{roots:[{x:0,z:0},{x:.5,z:0}]})
+    if(!field.index.count||field.userData.roots!==2)throw Error('invalid stand')
+    field.dispose()
   `
   execFileSync(process.execPath,['--input-type=module','-e',script])
 })
 
-test('all 43 entries expose independent, finite and indexed detail levels',()=>{
-  assert.equal(Object.keys(plantCatalog).length,43)
+test('all 73 entries expose independent, finite and indexed detail levels',()=>{
+  assert.equal(Object.keys(plantCatalog).length,73)
   assert.ok(Object.isFrozen(plantCatalog))
   for(const [species,info] of Object.entries(plantCatalog)){
     assert.ok(Object.isFrozen(info)&&Object.isFrozen(info.lods))
     for(let variant=0;variant<info.variants;variant++){
-      for(const lod of info.lods){
+      for(const lod of info.stand?[...info.lods,'stand']:info.lods){
+        const raw=getPlantTemplate(species,{variant,lod})
+        const buffers=new Set(Object.values(raw.attributes).map(a=>a.array))
+        for(const buffer of buffers)assert.ok(buffer.every(Number.isFinite),species+' '+lod+' raw attributes')
         const d=getPlantData(species,{lod,variant})
         assert.ok(d.index.length)
         assert.ok(d.material.doubleSided)
@@ -62,6 +68,35 @@ test('all 43 entries expose independent, finite and indexed detail levels',()=>{
         audit(d)
       }
     }
+  }
+})
+
+test('lily pads retain their open seam and waterline when reduced to the stand mesh',()=>{
+  for(const name of ['whiteWaterLily','yellowPondLily'])for(let variant=0;variant<3;variant++){
+    const inspect=lod=>{
+      const raw=getPlantTemplate(name,{variant,lod,seed:288})
+      const {organ,position,hinge}=raw.attributes
+      const centers=new Set()
+      for(let j=raw.start;j<raw.start+raw.count;j+=3){
+        const ids=raw.index.array.subarray(j,j+3)
+        if(organ.getX(ids[0])!==1)continue
+        const angles=[]
+        for(const i of ids){
+          assert.ok(position.getY(i)>0)
+          centers.add([hinge.getX(i),hinge.getY(i),hinge.getZ(i)].join('/'))
+          const x=organ.getY(i)-.5,y=organ.getZ(i)
+          if(x||y)angles.push(Math.atan2(y,x))
+        }
+        // No triangle spans both banks of the gap at the negative axis.
+        assert.ok(Math.max(...angles)-Math.min(...angles)<Math.PI)
+      }
+      assert.ok(centers.size>=5)
+      return {centers,triangles:raw.count/3}
+    }
+    const a=inspect('near'),b=inspect('stand')
+    assert.deepEqual(b.centers,a.centers)
+    assert.ok(b.triangles<a.triangles*.2)
+    assert.equal(getPlantData(name,{season:'winter'}).index.length,0)
   }
 })
 
@@ -76,7 +111,7 @@ test('public template ranges and maps preserve the shader inputs',()=>{
       for(const a of Object.values(raw.attributes))assert.equal(a.count,raw.attributes.position.count)
     }
   }
-  for(const name of ['tissue','vine']){
+  for(const name of ['tissue','vine','pad']){
     const map=getPlantMap(name)
     assert.equal(map.data.length,map.width*map.height*4)
     assert.equal(map.channels.length,4)
@@ -147,4 +182,70 @@ test('invalid selectors and growth values fail before returning data',()=>{
     assert.throws(()=>createPlantGeometry('daisy',options))
   }
   assert.throws(()=>getPlantMap('unknown'))
+})
+
+test('a stand bakes the selected roots and reuses the same indexed material contract',()=>{
+  const roots=[{x:-1,z:.25,yaw:Math.PI/2,variant:1,scale:.82},{x:1,y:.3,z:.5,variant:2}]
+  let hits=0
+  const stand=getStandData('lavender',{roots,surfaceAt(x,z,out){
+    hits++;out.height=.125;out.normal.set(0,1,0)
+  }})
+  assert.equal(hits,1)
+  audit(stand)
+  const first=getPlantData('lavender',{lod:'stand',variant:1})
+  assert.equal(stand.roots,2)
+  assert.equal(stand.lod,'stand')
+  assert.deepEqual(stand.material,first.material)
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6)
+  for(const key of ['position','joint','normal']){
+    const p=first.attributes[key],q=stand.attributes[key],normal=key==='normal'
+    for(let i=0;i<p.length;i+=3){
+      near(q[i],normal?-p[i+2]:-1-.82*p[i+2])
+      near(q[i+1],normal?p[i+1]:.125+.82*p[i+1])
+      near(q[i+2],normal?p[i]:.25+.82*p[i])
+    }
+  }
+  const mesh=createStandGeometry('lavender',{roots,heightAt:()=>.125})
+  assert.deepEqual(mesh.attributes.position.array,stand.attributes.position)
+  assert.deepEqual(mesh.index.array,stand.index)
+  assert.equal(mesh.userData.roots,2)
+  mesh.dispose()
+  const empty=getStandData('wildGarlic',{roots,season:'summer'})
+  assert.equal(empty.index.length,0)
+  assert.deepEqual(empty.bounds,{min:[0,0,0],max:[0,0,0]})
+  for(const roots of [undefined,{},[{}],[{x:0,z:0,scale:0}],[{x:0,z:0,variant:3}]]){
+    assert.throws(()=>getStandData('lavender',{roots}))
+  }
+})
+
+test('baked stands retain their crown height, surface normals and 32-bit indices',()=>{
+  const roots=Array.from({length:18},(_,i)=>({x:i%6,z:Math.floor(i/6),yaw:i*2.4,variant:i%3}))
+  const species=['lavender','greatBurnet','brownKnapweed','oxeyeDaisy','redClover','redCurrant',
+    'shrubRose','wildGarlic','grapeHyacinth','teasel','thistle','dryStems','purpleLoosestrife','fiddlehead']
+  for(const name of species){
+    const far=getStandData(name,{roots,lod:'far'})
+    const reduced=getStandData(name,{roots})
+    const height=reduced.bounds.max[1]/far.bounds.max[1]
+    assert.ok(height>.89&&height<1.12,name+' canopy height')
+    assert.ok(reduced.index.length<far.index.length*.59,name+' reduction')
+    for(const axis of [0,2])for(const end of ['min','max']){
+      assert.ok(Math.abs(reduced.bounds[end][axis]-far.bounds[end][axis])<.24,name+' footprint')
+    }
+    assert.ok(reduced.attributes.color.some(v=>v>0))
+  }
+  const sloping=getStandData('lavender',{roots,surfaceAt:(x,z)=>({height:x*.12-z*.23,normal:[-.12,1,.23]})})
+  audit(sloping)
+  const many=getStandData('greatBurnet',{roots:Array.from({length:1100},(_,i)=>({x:i%50,z:i%37}))})
+  assert.ok(many.index instanceof Uint32Array&&many.index.some(i=>i>65535))
+  assert.ok(many.index.every(i=>i<many.attributes.organ.length))
+})
+
+test('the compact stand keeps berry groups intact during a harvest',()=>{
+  const roots=[{x:0,z:0,variant:1}]
+  const counts=[0,.5,1].map(fruit=>getStandData('redCurrant',{roots,fruit,maturity:.85})
+    .attributes.organ.filter(v=>v===4).length)
+  assert.ok(counts[0]===0&&counts[1]>0&&counts[2]>counts[1])
+  const cut=getStandData('redClover',{roots,growth:0})
+  assert.ok(cut.attributes.organ.includes(1))
+  assert.ok(!cut.attributes.organ.includes(3)&&!cut.attributes.organ.includes(9))
 })

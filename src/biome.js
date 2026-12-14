@@ -52,7 +52,7 @@ export function createBiome(options={}){
   const axis=border&&!edgeAt?2.8/width:1
   const p=seed*.127
   const gradient=biome==='floodplain'
-  const common={heightAt,windExposureAt,windDirection,receiveShadow,extent,quality,distance,
+  const common={heightAt,surfaceAt:options.surfaceAt,season:options.season,fruit:options.fruit,windExposureAt,windDirection,receiveShadow,extent,quality,distance,
     wetness,drought,growth,maturity}
   // The placement callbacks for one accepted root run in sequence.
   // Cache just that site. No per-frame CPU sampling or world-sized maps.
