@@ -1,6 +1,4 @@
-import {DataTexture,LinearFilter,LinearMipmapLinearFilter} from 'three/webgpu'
-import {dot,smoothstep,texture,vec2,vec3,vec4} from 'three/tsl'
-import {centroid,random} from './foliage.js'
+import {random} from './seed.js'
 
 export const sunflowerProfile=Object.freeze({
   height:1.9,rowSpacing:.70,spacing:.32,flex:.30,detail:4,mid:9,
@@ -10,8 +8,7 @@ export const sunflowerProfile=Object.freeze({
 // One linear lookup per fragment. R holds seed relief, G the leaf veins,
 // B the longitudinal folds in a ray and A pollen on the outer disc florets.
 // The same immutable map serves all three shapes, ages and detail ranges.
-let relief,users=0
-function floretMap(){
+export function floretPixels(){
   const n=256,mid=n/2,rad=.93*mid,ratio=2.39996323
   const data=new Uint8ClampedArray(n*n*4),rng=random(0xdac71)
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
@@ -47,47 +44,7 @@ function floretMap(){
       data[k+3]=(core*115+glint*176)*pollen
     }
   }
-  const map=new DataTexture(new Uint8Array(data.buffer),n,n)
-  map.name='Sunflower florets, veins and rays'
-  map.generateMipmaps=true
-  map.minFilter=LinearMipmapLinearFilter
-  map.magFilter=LinearFilter
-  map.needsUpdate=true
-  return map
-}
-
-function surfaceMap(material,organ){
-  relief??=floretMap()
-  users++
-  function release(){
-    material.removeEventListener('dispose',release)
-    if(--users===0){relief.dispose();relief=null}
-  }
-  material.addEventListener('dispose',release)
-  return texture(relief,centroid(vec2(organ.z.mul(.5).add(.5),organ.y)))
-}
-
-// Share the leaf tissue and petal pleats with broad-leaved ground cover.
-// The mip chain blends both channels back to neutral gray at distance.
-export function attachLeafDetail(material,organ){
-  const detail=surfaceMap(material,organ)
-  const weights=centroid(vec2(organ.x.equal(1).select(1.38,0),organ.x.equal(3).select(.87,0)))
-  material.colorNode=material.colorNode.mul(dot(detail.gb.mul(2).sub(1),weights).add(1))
-}
-
-export function attachSunflowerDetail(material,organ,age,stage=1){
-  const {x:kind,y:t}=organ
-  // The back of the head and the bracts use t = 0. Only the fertile face
-  // changes from a green bud (negative) to a ring of pollen (positive).
-  const disc=kind.equal(2).or(kind.equal(4)).and(t.greaterThan(0)).select(1,0)
-  const open=smoothstep(.15,.41,age).mul(smoothstep(.665,.82,stage))
-  const bloom=open.mul(2).sub(1).mul(smoothstep(.08,.31,age.oneMinus()))
-  const mask=centroid(vec4(disc,kind.equal(1).select(1,0),kind.equal(3).select(1,0),disc.mul(bloom)))
-  const detail=surfaceMap(material,organ)
-  const shade=dot(detail.rgb.mul(2).sub(1),mask.xyz).add(1)
-  const pollen=vec3(2.6,6.6,2.1).mul(detail.a).mul(mask.w.saturate())
-  const bud=vec3(-.28,5.68,2.72).mul(mask.w.negate().saturate())
-  material.colorNode=material.colorNode.mul(pollen.add(bud).add(shade))
+  return {data:new Uint8Array(data.buffer),width:n,height:n}
 }
 
 // A raised midrib carries both basal lobes. The petiole and the blade share

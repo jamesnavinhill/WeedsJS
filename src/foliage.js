@@ -4,29 +4,8 @@ import {
   normalView, positionViewDirection, diffuseColor, roughness
 } from 'three/tsl'
 
-export function random(seed){
-  const next=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  next.copy=()=>random(seed)
-  return next
-}
-
-// Mix signed axes in sequence. XOR of two signed products alone can give
-// opposite tiles the very same stream, including all their blade rotations.
-export function cellSeed(seed,x,z){
-  let h=Math.imul(seed^x,0x9e3779b1)
-  h=Math.imul(h^(h>>>16)^z,0x85ebca6b)
-  h=Math.imul(h^(h>>>13),0xc2b2ae35)
-  return h^(h>>>16)
-}
-
-export const finite=(v,label)=>{
-  if(!Number.isFinite(v)) throw new TypeError(label+' must be finite')
-  return v
-}
-export const positive=(v,label)=>{
-  if(finite(v,label)<=0) throw new RangeError(label+' must be positive')
-  return v
-}
+import {random,finite,positive,unit} from './seed.js'
+export {random,cellSeed,finite,positive,unit} from './seed.js'
 
 // Optional shared weather state for a changing wind. Offsets integrate the
 // smoothed vector, so turning a gust does not rotate a world-sized wave or
@@ -57,10 +36,6 @@ export function createGrassWind(x=0,z=0){
   return wind
 }
 
-export function unit(v,label){
-  if(finite(v,label)<0||v>1)throw new RangeError(label+' must be in [0,1]')
-  return v
-}
 
 // World weather is shared, but every plot owns its local transform and uniforms.
 export function fieldState(group,windDirection,height,conditions={}){

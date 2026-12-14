@@ -1,10 +1,15 @@
-import * as T from 'three/webgpu'
-import {random} from './foliage.js'
+import * as T from 'three'
+import {random} from './seed.js'
 import {sunflower,sunflowerProfile} from './sunflower.js'
 import {tallGrassShape} from './stems.js'
 import {thicketShape} from './brambles.js'
 import {bloomCropShape} from './bloom-crops.js'
 import {rootCropShape} from './roots.js'
+import {wildPlantProfiles,climberProfiles} from './species.js'
+import {groundShape} from './groundcover.js'
+import {vergeShape} from './verge.js'
+import {fernShape} from './ferns.js'
+import {marshShape} from './marsh.js'
 import {perennialShape} from './perennials.js'
 
 // Plant dimensions are artistic defaults in local meters. Spacing refers to
@@ -54,10 +59,24 @@ const step=(p,d,length,rise,sway=0)=>vec(p.x+d.x*length-d.z*sway,p.y+rise,p.z+d.
 const paint=(fresh,ripe,thin,kind=0)=>({a:new T.Color(fresh),b:new T.Color(ripe),thin,kind})
 const leaf=1, grain=2, flower=3, pod=4, awn=5
 
+// Ensure the front face agrees with the authored lighting normals. This
+// matters on a double-sided material because the GPU flips backface normals.
+export function orientFaces(index,p,n){
+  for(let i=0;i<index.length;i+=3){
+    const a=3*index[i],b=3*index[i+1],c=3*index[i+2]
+    const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2]
+    const u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2]
+    const dot=(y*w-z*v)*(n[a]+n[b]+n[c])+
+      (z*u-x*w)*(n[a+1]+n[b+1]+n[c+1])+(x*v-y*u)*(n[a+2]+n[b+2]+n[c+2])
+    if(dot<0){const t=index[i+1];index[i+1]=index[i+2];index[i+2]=t}
+  }
+}
+
 // Each detail range is a prefix of one indexed mesh.
 // Extra organs grow from their attachment points as the camera approaches.
-function plantBuilder(species){
-  const hasBranches=cropProfiles[species]?.branched||species==='rapeseed'||species==='wildflowers'||Object.hasOwn(understoryProfiles,species)
+export function plantBuilder(species){
+  const hasBranches=cropProfiles[species]?.branched||species==='rapeseed'||species==='wildflowers'||Object.hasOwn(understoryProfiles,species)||
+    Object.hasOwn(wildPlantProfiles,species)||Object.hasOwn(climberProfiles,species)
   const hasHusks=species==='maize',morphs=hasHusks||species==='sunflower'
   const positions=[],normals=[],tints=[],mature=[],traits=[],joints=[],anchors=[]
   const curl=[],curlNormal=[]
@@ -185,7 +204,11 @@ function plantBuilder(species){
     }
     let count=0
     const ranges=indices.map(a=>count+=a.length)
-    return {attributes,index:new T.Uint16BufferAttribute(indices.flat(),1),ranges}
+    if(wildPlantProfiles[species]?.basal||Object.hasOwn(climberProfiles,species)){
+      for(const range of indices)orientFaces(range,positions,normals)
+    }
+    const Index=data.count>65535?T.Uint32BufferAttribute:T.Uint16BufferAttribute
+    return {attributes,index:new Index(indices.flat(),1),ranges}
   }
   // A rounded shoulder, raised central keel and a shaded pocket where the
   // next paired bract overlaps. Keep the pointed top, soften the flanks.
@@ -694,9 +717,10 @@ function wildflower(b,family,rng){
   }
 }
 
-const helpers={vec,direction,across,step,paint,leaf,grain,flower,pod,awn,pi,turn}
-export function plantShape(kind,variant=0){
-  const b=plantBuilder(kind),rng=random(0x1e8615+variant*17389)
+export const helpers={vec,direction,across,step,paint,leaf,grain,flower,pod,awn,pi,turn}
+export function plantShape(kind,variant=0,seed=0){
+  const b=plantBuilder(kind),rng=random(0x1e8615+variant*17389+seed*65537)
+  const habitat=wildPlantProfiles[kind]?.habitat
   if(kind==='maize')maize(b,rng)
   else if(kind==='rapeseed')rape(b,rng)
   else if(kind==='sunflower')sunflower(b,rng,helpers,variant)
@@ -708,6 +732,10 @@ export function plantShape(kind,variant=0){
   else if(kind==='flax'||kind==='buckwheat')bloomCropShape(kind,b,rng,helpers,variant)
   else if(kind==='oats'||kind==='rye')longGrain(b,kind==='oats',rng,variant)
   else if(kind==='wheat'||kind==='barley')cereal(b,kind==='barley',rng)
+  else if(habitat==='pasture')groundShape(kind,b,rng,helpers,variant)
+  else if(habitat==='wall'||habitat==='woodland')fernShape(kind,b,rng,helpers,variant)
+  else if(habitat==='verge')vergeShape(kind,b,rng,helpers,variant)
+  else if(habitat==='water')marshShape(kind,b,rng,helpers,variant)
   else throw new RangeError('Unknown crop')
   return b.finish()
 }

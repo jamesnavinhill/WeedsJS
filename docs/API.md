@@ -1,12 +1,159 @@
 # WeedsJS API
 
-[Live lab](https://maxliebscher.github.io/WeedsJS/) · [Quick start](../README.md#quick-start) · [Light study](https://maxliebscher.github.io/WeedsJS/example.html)
+[Field lab](https://maxliebscher.github.io/WeedsJS/) · [Plant library](https://maxliebscher.github.io/WeedsJS/plants.html) · [Quick start](../README.md#quick-start) · [Light study](https://maxliebscher.github.io/WeedsJS/example.html)
 
 [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Performance](#costs-and-limits)
 
+[Individual geometry](#individual-plant-geometry) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Mowing](#ground-cover-and-mowing) · [Wall plants](#wall-plants)
+
+## Individual plant geometry
+
+The subpath `weedsjs/geometry` needs the Three.js peer but has no dependency on `three/webgpu`, TSL, the DOM or a graphics device. Use it in Node, in a worker or with your own renderer. Build one template for each species, variant, detail level and growth stage you use. Share it across instances.
+
+```js
+import * as THREE from 'three'
+import { plantCatalog, createPlantGeometry } from 'weedsjs/geometry'
+
+const species = 'dandelion'
+const geometry = createPlantGeometry(species, {
+  variant: 1, lod: 'near', maturity: 0.96, growth: 1
+})
+const { roughness, metalness } = geometry.userData.material
+const material = new THREE.MeshStandardMaterial({
+  vertexColors: true, side: THREE.DoubleSide, roughness, metalness
+})
+const plant = new THREE.Mesh(geometry, material)
+scene.add(plant)
+
+console.log(plantCatalog[species].lods, geometry.boundingBox)
+// On unload remove the mesh and dispose the geometry and material you own.
+```
+
+All plants are rooted at the local origin in meters, with Y pointing up. A wall guide can place the root at its first point instead. The **Specimens** view in `plants.html` normalizes the model for inspection. Its height label shows the actual mesh height. **Copy JS** copies the exact selection. The unscaled geometry is suitable for instancing.
+
+| Group | Catalog keys |
+| --- | --- |
+| Low cover | `whiteClover`, `daisy`, `plantain`, `dandelion` |
+| Wall climbers | `ivy`, `virginiaCreeper`, `houseVine` |
+| Masonry joints | `stonecrop`, `wallFern` |
+| Field margins | `wildCarrot`, `chicory`, `bugloss`, `mullein`, `yarrow` |
+| Woodland | `woodFern` |
+| Wet ground | `sedge`, `rush`, `cattail`, `yellowIris` |
+| Grass and tall stands | `meadow`, `painterly`, `lawn`, `hay`, `reeds` |
+| Crops and vines | `maize`, `wheat`, `barley`, `rapeseed`, `sunflower`, `potato`, `beet`, `oats`, `rye`, `flax`, `buckwheat`, `vineyard` |
+| Field flowers and borders | `poppy`, `cornflower`, `chamomile`, `bramble`, `nettle`, `hollyhock`, `sage` |
+
+`plantCatalog[key]` is read-only. Each entry has a label, group, nominal height, profile, variant count and supported levels in ascending detail. Choose `'far'`, `'mid'` or `'near'` (default). Maize and blackberry also have `'macro'`. Numeric indices follow the same order, starting at zero. `distances` contains suggested switch radii in descending meters. For example, below the first radius switch from far to mid. Use hysteresis when implementing your own LOD selection.
+
+The integer `variant` ranges from 0 to `variants - 1`. Reeds have two common reed variants. Cattail has its own entry. An optional integer `seed` varies individual details in generators that use a random stream. The three vineyard stocks are fixed shapes. Use `training: 'arch' | 'y' | 'lyre'` to select the form. This returns the stock without posts, wires or ground cover. For a facade use `houseVine`.
+
+The neutral pose bakes growth, cut height, maturity, wetness and drought. It excludes view-dependent effects, terrain, wind and contact. Normals and linear colors are ready to use. The field factories below animate the same source forms with per-instance variation. A standard material will respond to a scene differently from the field's thin-leaf shader.
+
+### Buffers for another renderer
+
+```js
+import { getPlantData, getPlantMap } from 'weedsjs/geometry'
+
+const plant = getPlantData('yellowIris', { lod: 'mid', maturity: 0.54 })
+const { position, normal, color, uv, joint, organ, transmission } = plant.attributes
+const triangles = plant.index.length / 3
+const partName = plant.material.organs[organ[0]]
+const bounds = plant.bounds
+const detail = plant.material.map ? getPlantMap(plant.material.map) : null
+```
+
+`getPlantData` returns a structured-cloneable record. Every call owns fresh typed arrays. Transfer the attribute and index buffers to a worker if appropriate. Reuse the result across placements. No device, shader or texture upload is created.
+
+| Channel | Layout and meaning |
+| --- | --- |
+| `position`, `normal` | Float32 × 3. Local positions and unit normals. |
+| `color` | Float32 × 3. Linear sRGB pigment. No tone mapping or gamma conversion has been applied. |
+| `uv` | Float32 × 2. Local procedural coordinates. Overlap and values outside the unit square are intentional. |
+| `joint` | Float32 × 3. Attachment point in the same frame as the vertex. |
+| `organ` | Uint8 × 1. Index into this plant's `material.organs` table. |
+| `transmission` | Float32 × 1. Thin-tissue weight for custom leaf lighting. |
+| `index` | Uint16 or Uint32 triangle indices. Element counts are given by `components` for the vertex channels. |
+| `bounds` | `min` and `max` triples covering only referenced vertices. Fully absent geometry has empty arrays and zero bounds. |
+
+`material` includes the color space, two-sided flag, roughness, metalness and optional detail map key. `getPlantMap('tissue')` and `getPlantMap('vine')` generate 256 × 256 linear RGBA data on demand. The returned record includes channel labels, wrap mode, dimensions and pixel bytes. These are detail masks. Use vertex colors as the base color. Cache one copy of each required map in your asset manager.
+
+### Original template attributes
+
+```js
+import { getPlantTemplate } from 'weedsjs/geometry'
+
+const mesh = getPlantTemplate('maize', { variant: 2, lod: 'macro' })
+const { attributes, index, start, count, material } = mesh
+const visibleIndices = index.array.subarray(start, start + count)
+const pos = attributes.position
+console.log(pos.getX(visibleIndices[0]))
+```
+
+This is the low-level, unposed template used by the procedural systems. Select the draw range using **index** offsets `start` and `count`. Attributes can be interleaved, so respect `data.stride`, `offset` and `itemSize`, or use the standard attribute getters. Crop and wild plants use `tint` (fresh linear RGB and transmission), `ripeTint`, `organ` (part, longitudinal fraction, lateral coordinate, emergence), `hinge` (attachment and tier) and optional `anchor`. Maize and sunflowers include `curl` and `curlNormal` morph offsets. In a vineyard template, `spur` stores the shoot origin and part, `hinge` the local attachment and birth, and `organ` the detail UVs, tone and exposure. Grass uses parametric ribbon positions and a `shape` direction, blade number and role. Use `getPlantData` for conventional XYZ geometry.
+
+## Ground cover and mowing
+
+<p align="center">
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&amp;growth=0"><img src="media/rosette.webp" width="32%" alt="Mown dandelion rosette"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&amp;maturity=48"><img src="media/early.webp" width="32%" alt="Yellow dandelion in bloom"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&amp;maturity=96"><img src="media/seedhead.webp" width="32%" alt="Dandelion seed head"></a>
+</p>
+
+```js
+import { createBiome, createWildPlant } from 'weedsjs'
+
+const field = createBiome({
+  biome: 'pasture', seed: 331, extent: 12, distance: 7,
+  heightAt: (x, z) => terrain.height(x, z),
+  edgeAt: (x, z) => Math.abs(x - 0.2 * Math.sin(z)) - 0.65
+})
+scene.add(field.group)
+field.setGrowth(0, 0.022)  // mow to 2.2 cm
+field.setGrowth(0.35)      // advance the regrowth clock
+field.update(camera, seconds, 0.5)
+
+const singleSpecies = createWildPlant({ species: 'plantain', extent: 2 })
+```
+
+Use `createWildPlant` for a single-species stand from low cover, masonry, margins, woodland or wet ground. It shares the field controls, masks and lifecycle. `wildPlantProfiles` exposes the nominal sizes, protected root gaps and planting distances. The default pasture mixes a short sward with patches of clover, daisies, broadleaf plantain and dandelions. A negative `edgeAt` value marks the path. Density fades across a narrow transition at its edge. Set `disturbanceAt` to increase wear beside an entrance.
+
+A cut shortens exposed stems while preserving the original basal leaves, petioles and roots. Protected leaves can project above the cut plane. At zero growth the four low species retain their crowns. A dandelion at full growth opens yellow around `maturity: 0.45` and carries a pale seed head around `0.95`. Local vigor spreads that transition over a stand. `growth` and `maturity` are independent. Changing either keeps the seeded roots. A mixed pasture leaves short grass below broad rosettes and checks the spacing between plantain, dandelions and the smaller plants when a tile fills. Later calls to `setGrowth` keep the latest cut height until you pass another one.
+
+| Biome | Planting behavior |
+| --- | --- |
+| `pasture` | Low cover for grazing, worn paths and driveways. Omit `edgeAt` for an uninterrupted pasture. |
+| `verge` | Wild carrot, chicory, viper's bugloss, great mullein and yarrow. A signed `edgeAt` restricts the flowers to a strip of the requested `width`. |
+| `woodland` | Wood fern colonies on damp ground and yarrow in lighter gaps. |
+| `wetland` | Cattails, rushes, sedges and yellow flag iris. The zero contour of `edgeAt` is the bank, with negative distances on the water side. Supply `moistureAt` for an explicit moisture map. The scene owns the water surface. |
+
+`sample(x, z)` reports deterministic local weights before the individual root checks. Density, edge and moisture callbacks are sampled as tiles populate. The root checks leave room for crowns. Leaves and stems can still overlap.
+
+## Wall plants
+
+```js
+import { createWallPlant } from 'weedsjs'
+
+const vine = createWallPlant({
+  species: 'houseVine', maturity: 0.82,
+  origin: [2, 0, 3], normal: [0, 0, 1],
+  path: [[-1.2, 0], [-1.2, 1.7], [-0.8, 2.55], [0, 2.86], [1.4, 2.7]],
+  allowAt: (x, y) => Math.hypot(x, Math.max(0, y - 1.55)) > 0.86
+})
+const fern = createWallPlant({ species: 'wallFern', origin: [3.2, 0.75, 3] })
+scene.add(vine.group, fern.group)
+vine.update(camera, seconds, 0.45)
+fern.update(camera, seconds, 0.45)
+```
+
+A wall uses local X to the right, Y up, Z outwards. Set `origin`, `normal` and optional `up` in the parent frame. Ivy, Virginia creeper and the house grapevine take a path of at least two local `[x, y]` anchors. The first point is the root. Straight sections are resampled by distance and corners are rounded within the adjacent spans. Avoid a 180° reversal. Use separate guides for long walls or sharp returns.
+
+Optional `depthAt(x, y)` supplies shallow surface relief in meters along local Z. `allowAt(x, y)` limits new lateral growth beside an opening. Draw the main guide around the opening and leave room for leaf tips. The guide does not raycast arbitrary meshes. The path, internode spacing, optional masks and seed are construction inputs. Recreate a plant after the edit, then call `dispose()` on the old one. A climber's `outline` reports its guide length and branch, leaf and fruit counts. Three distance tiers are available on High, two on Eco. A fixed `lod` loads just that mesh. `wallFern` and `stonecrop` use a single point on a joint instead of a guide.
+
+In the lab, open **Old gateway → Edit vine**. Drag a handle to move it. The dashed curve previews the guide and the geometry changes on release. **Copy path** copies the factory call. Use **Reset vine** to restore the initial shape. The same `path`, `depthAt` and `allowAt` are supported by the CPU geometry functions in local wall coordinates.
+
 ## Scene setup
 
-WeedsJS uses Three.js r187 and TSL. Create a `WebGPURenderer` from `three/webgpu` with WebGPU or its WebGL 2 fallback. The classic `WebGLRenderer` cannot run these materials.
+The animated field factories use Three.js r187 and TSL. Create a `WebGPURenderer` from `three/webgpu` with WebGPU or its WebGL 2 fallback. The classic `WebGLRenderer` cannot run these materials.
 
 Import any factory from `weedsjs`. Grass and crop factories are also available through `weedsjs/grass` and `weedsjs/crops`. Geometry and mipmapped material maps are generated at runtime. The host scene owns the terrain, camera, environment, lights and render loop.
 

@@ -1,6 +1,6 @@
 {
   "name": "weedsjs",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Procedural grass, row crops, vineyards and wildflower habitats for Three.js and WebGPU.",
   "license": "MIT",
   "type": "module",
@@ -23,7 +23,8 @@
   "exports": {
     ".": "./src/field.js",
     "./grass": "./src/grass.js",
-    "./crops": "./src/crops.js"
+    "./crops": "./src/crops.js",
+    "./geometry": "./src/geometry.js"
   },
   "files": [
     "src",
@@ -34,6 +35,7 @@
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
     "check": "node scripts/check.mjs && node scripts/check.mjs gl && node scripts/verify-field.mjs && node scripts/verify-field.mjs --gl && node scripts/verify-host.mjs && node scripts/verify-host.mjs --gl",
+    "check:plants": "node scripts/verify-plants.mjs && node scripts/verify-plants.mjs --gl",
     "motion": "node scripts/motion.mjs"
   },
   "peerDependencies": {

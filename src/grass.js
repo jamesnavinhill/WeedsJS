@@ -7,6 +7,8 @@ import {
   random,cellSeed,finite,positive,fieldState,gustNode,centroid,pigment,maps,LeafMaterial
 } from './foliage.js'
 export {random,createGrassWind} from './foliage.js'
+import {ribbons,grassProfiles} from './blades.js'
+export {grassProfiles} from './blades.js'
 
 // A progressive, wrapped best-candidate sequence. The first 50 samples of a
 // tile have to work on their own at a distance. Build the points once for
@@ -109,62 +111,6 @@ function attract(point,spacing,strength,seed,extent){
   return core
 }
 
-export const grassProfiles=Object.freeze({
-  meadow: Object.freeze({height:.51,width:.016,root:0x1b3c27,fresh:0x5f9738,dry:0xcdaf57,
-    heightVariation:.46,widthVariation:.47,clumping:.66,seedHeads:.083,cutHeight:.065}),
-  painterly: Object.freeze({height:.44,width:.028,root:0x123f2d,fresh:0x43a04c,dry:0xffc344,
-    heightVariation:.37,widthVariation:.47,clumping:.77,seedHeads:.05,cutHeight:.065}),
-  lawn: Object.freeze({height:.088,width:.014,root:0x183f19,fresh:0x478529,dry:0xa2bd46,
-    heightVariation:.11,widthVariation:.33,clumping:.055,seedHeads:0,cutHeight:.032})
-})
-
-// A fixed buffer with two index ranges. The inner rings slide into the retained
-// rings before switching ranges. This also keeps WebGPU bindings stable.
-function ribbons(){
-  const pos=[], shape=[], full=[], reduced=[], distant=[]
-  const leaf=[[0,0],[.26,.24],[.5,0],[.80,.20],[1,0]]
-  // The seventh ribbon can form an ear. Give its upper quarter two rings
-  // by moving one from the straighter lower stem. The index budget is fixed.
-  const panicle=[[0,0],[.5,0],[.74,-.24],[.865,.135],[1,0]]
-  for(let i=0;i<7;i++){
-    const a=i*2.39996, stalk=i===6
-    const rings=stalk?panicle:leaf
-    const start=pos.length/3
-    let retained=start
-    for(let j=0;j<rings.length;j++){
-      const [t,collapse]=rings[j], k=pos.length/3
-      for(const side of [-1,1]){
-        pos.push(side,t,collapse)
-        shape.push(Math.cos(a),Math.sin(a),i,stalk?1:0)
-      }
-      if(j) full.push(k-2,k-1,k,k,k-1,k+1)
-      if(j&&collapse===0){
-        reduced.push(retained,retained+1,k,k,retained+1,k+1)
-        retained=k
-        if(t===1)distant.push(start,start+1,k,k,start+1,k+1)
-      }
-    }
-  }
-  // At close range a freshly cut tuft needs coverage more than curvature.
-  // Seven two-segment leaves and seven one-segment basal shoots use the
-  // same 70 vertices and fewer triangles than the four-segment mature tuft.
-  const cropped=reduced.slice()
-  for(let i=7;i<14;i++){
-    const a=i*2.39996, k=pos.length/3
-    for(const t of [0,1])for(const side of [-1,1]){
-      pos.push(side,t,0)
-      shape.push(Math.cos(a),Math.sin(a),i,-1)
-    }
-    cropped.push(k,k+1,k+2,k+2,k+1,k+3)
-  }
-  return {
-    position:new T.Float32BufferAttribute(pos,3),
-    shape:new T.Float32BufferAttribute(shape,4),
-    index:new T.Uint16BufferAttribute([...full,...reduced,...distant,...cropped],1),
-    full:full.length, reduced:reduced.length, distant:distant.length, cropped:cropped.length
-  }
-}
-
 // The painterly palette keeps the body of the blade in a single hue family.
 const paintedTint=patch=>smoothstep(.285,.835,patch).mul(.64)
 
@@ -201,19 +147,20 @@ function bladeMaterial(style, profile, u, distance){
   // Rising above a field retires fine rings as gently as walking away.
   const altitude=max(0,u.eye.y.sub(root.y).sub(2.6))
   const tileDistance=length(vec3(u.eye.xz.sub(field.zw),altitude))
-  const uniformCut=!lawn&&!profile.growthNode
+  const uniformCut=(!lawn||profile.shortRange)&&!profile.growthNode
   const basal=uniformCut?max(0,shape.w.negate()):float(0)
   const detail=smoothstep(3.8,6.2,tileDistance)
   const cutDetail=uniformCut?float(1).sub(smoothstep(.26,.58,u.growth)):float(0)
   const simplify=max(detail,cutDetail)
   const level2=positionGeometry.y.add(positionGeometry.z.mul(simplify)), side=positionGeometry.x
-  const flatten=smoothstep(lawn?5.4:8,lawn?8.5:11,tileDistance)
+  const flatten=smoothstep(profile.shortRange?1.64:lawn?5.4:8,profile.shortRange?3.26:lawn?8.5:11,tileDistance)
   const ring=mix(level2,min(1,level2.mul(2)),flatten)
   // Fade by actual sample distance on the far edge of each tile. Culling
   // on the CPU stays conservative and the cutoff never exposes live blades.
   const radial=length(vec3(u.eye.xz.sub(root.xz),altitude))
   const keep=smoothstep(0,1.15,field.y.sub(max(tileDistance,radial)))
-  const basalFade=uniformCut?float(1).sub(basal.mul(max(detail,smoothstep(.07,.26,u.growth)))):float(1)
+  const basalDistance=profile.shortRange?smoothstep(1.33,2.52,tileDistance):detail
+  const basalFade=uniformCut?float(1).sub(basal.mul(max(basalDistance,smoothstep(.07,.26,u.growth)))):float(1)
   // Match the optional ground cover as the last samples thin out. Fade
   // transmission into Lambert response before blades leave the visible range.
   const distantCover=smoothstep(distance*.55,distance*.96,radial)
@@ -365,6 +312,7 @@ export function createGrass(options={}){
   positive(patchSize,'patchSize')
   positive(clumpSize,'clumpSize')
   if(finite(clumping,'clumping')<0||clumping>1)throw new RangeError('clumping must be in [0,1]')
+  profile.shortRange=lawn&&options.shortRange===true
   profile.shelter=windExposureAt!=null
   profile.growthNode=growthNode
   for(const [key,fn] of Object.entries({heightAt,densityAt,heightScaleAt,windExposureAt,pigmentAt,growthNode})){
@@ -409,8 +357,9 @@ export function createGrass(options={}){
     previous.dispose()
   }
   const site={x:0,z:0,layX:0,layZ:0}
-  const falloff=lawn?.058:.11
-  const size=3, count=Math.ceil(extent/size)
+  const falloff=profile.shortRange?.285:lawn?.058:.11
+  const fullRange=profile.shortRange?1.54:2.6
+  const size=profile.shortRange?1.92:3, count=Math.ceil(extent/size)
   const candidates=Math.ceil(size*size*(quality?143:78)*(lawn?2:1)*density)
   const points=scatterPattern(candidates)
   const clampToField=n=>Math.max(-extent,Math.min(extent,n))
@@ -425,7 +374,7 @@ export function createGrass(options={}){
   let anchorX,anchorZ
   // Reinvest some of the one-segment savings into coverage on distant ridges.
   const startFar=lawn?7.5:9
-  const wanted=d=>Math.ceil(candidates/(1+falloff*Math.max(0,d-.42*Math.max(0,d-startFar)-2.6)**2))
+  const wanted=d=>Math.ceil(candidates/(1+falloff*Math.max(0,d-.42*Math.max(0,d-startFar)-fullRange)**2))
 
   // One stable set of vertex bindings per slot. Slots are reused when the
   // camera crosses the field, so the complete terrain never has to be baked.
@@ -618,7 +567,7 @@ export function createGrass(options={}){
       bounds.expandByPoint(point.set(a,y+rise,b))
       const basePigment=lawn?.36+.22*Math.sin(rawZ*3)+.10*tint:T.MathUtils.clamp(mass*.82+tint*.18-densityBias*.12,0,1)
       const pigment=pigmentAt?T.MathUtils.clamp(finite(pigmentAt(a,b,basePigment),'pigmentAt result'),0,1):basePigment
-      const rank=2.6+Math.sqrt((candidates/(i+.5)-1)/falloff)
+      const rank=fullRange+Math.sqrt((candidates/(i+.5)-1)/falloff)
       const end=Math.min(distance,rank+(.42/.58)*Math.max(0,rank-startFar))
       const start=stride*tile.accepted++
       buffer.array.set([a,y,b,h,Math.sin(angle),Math.cos(angle),pigment,head?-variant:variant,
@@ -651,7 +600,7 @@ export function createGrass(options={}){
       lastX=lastZ=undefined
       return
     }
-    const short=!lawn&&!profile.growthNode&&u.growth.value<=.26
+    const short=(!lawn||profile.shortRange)&&!profile.growthNode&&u.growth.value<=.26
     const still=eye.x===lastX&&eye.y===lastY&&eye.z===lastZ&&lastShort===short
     if(wide){
       clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(group.matrixWorld)
@@ -691,7 +640,10 @@ export function createGrass(options={}){
       }
       g.instanceCount=lo
       mesh.visible=lo>0
-      const lod=d>=(lawn?8.5:11)?2:(lawn||d>=6.2)?1:short?3:0
+      // The same cropped index range fills a freshly mown pasture up
+      // close. Basal shoots have faded before the cheaper range takes over.
+      const closeCut=short&&d<(profile.shortRange?2.52:6.2)
+      const lod=d>=(profile.shortRange?3.26:lawn?8.5:11)?2:closeCut?3:(lawn||d>=6.2)?1:0
       if(wide&&lod===2){
         mesh.visible=false
         gather(slot,lo)

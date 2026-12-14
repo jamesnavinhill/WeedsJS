@@ -3,11 +3,13 @@ import {texture} from 'three/tsl'
 import {finite,positive,unit,pigment,groundDetail,releaseGroundDetail,centroid} from './foliage.js'
 import {createGrass} from './grass.js'
 import {createTallGrass,createWildflowers,createUnderstory,understoryProfiles} from './crops.js'
+import {communityProfiles,createCommunity} from './community.js'
 import {createTrackProfile} from './tracks.js'
 
 // Height denotes the nominal upper canopy. Coordinates are local meters.
 // A project can supply its own moisture, disturbance and ground cover maps.
 export const biomeProfiles=Object.freeze({
+  ...communityProfiles,
   meadow:Object.freeze({height:.93,moisture:.448,disturbance:.27,maturity:.37}),
   dry:Object.freeze({height:.78,moisture:.13,disturbance:.14,maturity:.74}),
   reeds:Object.freeze({height:1.88,moisture:.79,disturbance:.12,maturity:.58}),
@@ -22,6 +24,7 @@ const ramp=(a,b,x)=>MathUtils.smoothstep(x,a,b)
 export function createBiome(options={}){
   const {biome='meadow',seed=713,moistureAt,disturbanceAt,densityAt,heightScaleAt}=options
   if(!Object.hasOwn(biomeProfiles,biome))throw new RangeError('Unknown biome')
+  if(Object.hasOwn(communityProfiles,biome))return createCommunity(options)
   const profile=biomeProfiles[biome]
   const thicket=biome==='thicket',garden=biome==='garden',tracks=biome==='tracks'
   const border=thicket||garden
