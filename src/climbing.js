@@ -2,6 +2,7 @@ import {MathUtils} from 'three'
 import {random,finite,positive} from './seed.js'
 import {plantBuilder,helpers} from './plants.js'
 import {climberProfiles} from './species.js'
+import {trainRose} from './climbing-rose.js'
 
 const {paint,vec}=helpers
 const {lerp,clamp}=MathUtils
@@ -277,8 +278,15 @@ function grapes(b,cluster,level){
   }
 }
 
+export function roseTiers(options){
+  const {seed=0,variant=0}=options
+  if(!Number.isSafeInteger(seed)||!Number.isInteger(variant)||variant<0||variant>2)throw new RangeError('Invalid rose seed or variant')
+  return trainRose(climberProfiles.climbingRose,options,sampleClimberPath,stem)
+}
+
 export function climberShape(name,level,options){
   const profile=climberProfiles[name]
+  if(name==='climbingRose')return roseTiers(options)(options.lod==='stand'?-1:level)
   const {branches,leaves,bunches,length,project}=trainingPlan(name,profile,options)
   const b=plantBuilder(name)
   const grape=name==='houseVine',creeper=name==='virginiaCreeper'

@@ -9,6 +9,16 @@ const param=(key,fallback,min,max)=>{
   const raw=params.get(key)
   return raw!==null&&raw.trim()!==''&&Number.isFinite(+raw)?T.MathUtils.clamp(+raw,min,max):fallback
 }
+function option(id,key){
+  const el=$(id)
+  const value=params.get(key)
+  if([...el.options].some(o=>o.value===value))el.value=value
+  return el.value
+}
+let view=option('#gardenView','view'),tier=option('#tier','tier')
+let shape=option('#shape','shape'),bloom=option('#bloom','bloom')
+const formal=()=>!species&&site==='formal'
+const hedging=()=>plantCatalog[species]?.group==='hedge'
 const standing=own(habitats,params.get('site'))?params.get('site'):'pasture'
 let site=standing,species=own(plantCatalog,params.get('species'))?params.get('species'):null
 let lod=params.get('lod')??'near',variant=Math.floor(param('variant',0,0,2)),wire=false
@@ -38,7 +48,7 @@ function hideGuide(){
 const low=()=>site==='pasture'||site==='path'||site==='hayfield'
 const catalogs=[
   ['Hay meadow','hayfield'],['Spring bulbs','bulbs'],['Window boxes','window'],['Kitchen garden','border'],
-  ['River bank','bank'],['Floating','floating'],['Pond surface','pond'],['Shallow water','shallows'],
+  ['Clipped hedges','hedge'],['River bank','bank'],['Floating','floating'],['Pond surface','pond'],['Shallow water','shallows'],
   ['Spring woodland','spring'],['Dry stems','dried'],
   ['Pasture','pasture'],['Climbers','climber'],['Masonry','wall'],['Field margins','verge'],
   ['Woodland','woodland'],['Wetland','water'],['Grass','grass'],['Tall grasses','tall'],
@@ -82,6 +92,9 @@ function labels(){
   }
   label('#pause',pause?'Resume':'Pause')
   $('#season').value=season
+  $('#shape').hidden=!hedging()
+  $('#bloom').hidden=!formal()&&species!=='climbingRose'
+  $('#gardenControls').hidden=$('#gardenCost').hidden=!formal()
   $('#wide').hidden=!!species||!habitats[site].wide
   select('#wide',wide)
   label('#wide',wide?'Close view':'Wide view')
@@ -106,6 +119,9 @@ function url(){
   const p=new URLSearchParams()
   p.set('site',site)
   if(species){p.set('species',species);p.set('lod',lod);p.set('variant',variant)}
+  if(formal()){p.set('view',view);p.set('tier',tier)}
+  if(hedging())p.set('shape',shape)
+  if(formal()||species==='climbingRose')p.set('bloom',bloom)
   if(pause)p.set('pause','')
   if(!quality)p.set('q',0)
   if(season!==(species?'peak':defaultSeason(site)))p.set('season',season)
@@ -126,6 +142,8 @@ function speciesOptions(){
   if(season!=='peak')o.season=season
   if(species==='redCurrant'&&fruit!==1)o.fruit=fruit
   if(seed)o.seed=seed
+  if(hedging())o.shape=shape
+  if(species==='climbingRose')o.bloom=bloom
   if(growth!==1)o.growth=growth
   if(plantCatalog[species].profile.basal&&growth!==1)o.cutHeight=cutHeight()
   if(species==='vineyard'&&['arch','y','lyre'].includes(params.get('training')))o.training=params.get('training')
@@ -138,10 +156,10 @@ function prepare(reset=true){
     variant%=info.variants
   }
   const next=species?buildSpecimen(species,speciesOptions()):buildHabitat(site,
-    {age,quality,seed:seed||habitats[site].seed,growth,cut:cutHeight(),path,season,fruit})
+    {age,quality,seed:seed||habitats[site].seed,growth,cut:cutHeight(),path,season,fruit,tier,bloom})
   world?.dispose();world=next
   scene.add(world.group)
-  if(reset)display.setup(species??site,quality,$('#light').value,world.mesh)
+  if(reset)display.setup(species??site,quality,$('#light').value,world.mesh,view)
   else if(species)display.frameSpecimen(world.mesh)
   if(reset&&wide)display.distance(true)
   if(species){
@@ -181,7 +199,8 @@ function prepare(reset=true){
   select('#habitats',!species);select('#specimens',!!species)
   $('#snippet').hidden=true
   hideGuide();labels();url()
-  data.site=site;data.species=species??'';data.lod=species?lod:'auto'
+  data.site=site;data.species=species??'';data.lod=species?lod:formal()?tier:'auto'
+  if(!formal())for(const key of ['plantTriangles','plantBytes','plantDraws','view'])delete data[key]
   data.planted=String(1+Number(data.planted||0))
   request(true)
 }
@@ -207,6 +226,15 @@ function request(shadow=false){
   if(!frame&&!document.hidden)frame=requestAnimationFrame(draw)
   data.loopRunning=String(!!frame)
 }
+const numbers=new Intl.NumberFormat('en-US')
+function report(){
+  const {triangles,draws,bytes}=world.totals
+  if(+data.plantBytes===bytes&&+data.plantDraws===draws&&+data.plantTriangles===triangles)return
+  Object.assign(data,{plantTriangles:triangles,plantDraws:draws,plantBytes:bytes})
+  const memory=bytes>=1048576?(bytes/1048576).toFixed(2)+' MiB':(bytes/1024).toFixed(1)+' KiB'
+  label('#gardenCost',numbers.format(triangles)+' triangles · '+draws+(draws===1?' draw':' draws')+' · '+memory)
+  $('#gardenCost').title=numbers.format(bytes)+' bytes of visible plant geometry, excluding scenery and shadow passes'
+}
 function draw(now){
   frame=0
   if(document.hidden)return
@@ -226,6 +254,7 @@ function draw(now){
     }
   }
   world.update?.(camera,seconds,wind)
+  if(formal()){if(data.view!==view)data.view=view;report()}
   if(refresh)display.invalidateShadow()
   refresh=false
   display.draw()
@@ -267,6 +296,21 @@ $('#wide').onclick=()=>{
 }
 $('#light').onchange=e=>{display.light(e.target.value);url();request(true)}
 $('#quality').onchange=e=>{quality=Number(e.target.value);prepare()}
+$('#gardenView').onchange=e=>{
+  view=e.target.value
+  display.setup('formal',quality,$('#light').value,null,view)
+  url();request(true)
+}
+$('#bloom').onchange=e=>{
+  bloom=e.target.value
+  if(species)prepare(false)
+  else{world.setBloom(bloom);url();request(true)}
+}
+$('#tier').onchange=e=>{
+  tier=e.target.value;data.lod=tier
+  world.setTier(tier);url();request(true)
+}
+$('#shape').onchange=e=>{shape=e.target.value;prepare(false)}
 $('#pause').onclick=()=>{pause=!pause;labels();url();request()}
 $('#wind').oninput=e=>{wind=+e.target.value/100;labels();request()}
 $('#wind').onchange=url

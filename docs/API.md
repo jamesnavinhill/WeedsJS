@@ -4,7 +4,7 @@
 
 [Plants](#individual-plant-geometry) · [Terrain](#terrain-and-fixed-roots) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Performance](#costs-and-limits)
 
-[Individual geometry](#individual-plant-geometry) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Wall plants](#wall-plants)
+[Individual geometry](#individual-plant-geometry) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Wall plants](#wall-plants)
 
 ## Individual plant geometry
 
@@ -29,7 +29,7 @@ console.log(plantCatalog[species].lods, geometry.boundingBox)
 // On unload remove the mesh and dispose the geometry and material you own.
 ```
 
-All plants are rooted at the local origin in meters, with Y pointing up. A wall guide can place the root at its first point instead. The **Specimens** view in `plants.html` normalizes the model for inspection. Its height label shows the actual mesh height. **Copy JS** copies the exact selection. The unscaled geometry is suitable for instancing.
+Plants use local meters with Y pointing up. Roots default to the origin. A wall guide starts at its first point. Hedges follow their path and topiary uses its center. The **Specimens** view in `plants.html` normalizes the model for inspection. Its height label shows the actual mesh height. **Copy JS** copies the exact selection. The unscaled geometry is suitable for instancing.
 
 | Group | Catalog keys |
 | --- | --- |
@@ -43,7 +43,8 @@ All plants are rooted at the local origin in meters, with Y pointing up. A wall 
 | Spring woodland | `wildGarlic`, `woodAnemone`, `fiddlehead` |
 | Winter margins | `teasel`, `thistle`, `dryStems` |
 | Low cover | `whiteClover`, `daisy`, `plantain`, `dandelion` |
-| Wall climbers | `ivy`, `virginiaCreeper`, `houseVine` |
+| Clipped hedges | `boxHedge`, `yewHedge` |
+| Wall climbers | `ivy`, `virginiaCreeper`, `houseVine`, `climbingRose` |
 | Masonry joints | `stonecrop`, `wallFern` |
 | Field margins | `wildCarrot`, `chicory`, `bugloss`, `mullein`, `yarrow` |
 | Woodland | `woodFern` |
@@ -56,7 +57,7 @@ All plants are rooted at the local origin in meters, with Y pointing up. A wall 
 
 The integer `variant` ranges from 0 to `variants - 1`. Reeds have two common reed variants. Cattail has its own entry. An optional integer `seed` varies individual details in generators that use a random stream. The three vineyard stocks are fixed shapes. Use `training: 'arch' | 'y' | 'lyre'` to select the form. This returns the stock without posts, wires or ground cover. For a facade use `houseVine`.
 
-The neutral pose bakes growth, cut height, maturity, wetness, drought, season and fruit retention. It excludes view-dependent effects, terrain, wind and contact. Normals and linear colors are ready to use. The field factories below animate the same source forms with per-instance variation. A standard material will respond to a scene differently from the field's thin-leaf shader.
+The neutral pose bakes growth, cut height, maturity, wetness, drought, season and fruit retention. It excludes view-dependent effects, wind and contact. Hedge plans and baked stands can include terrain elevations. Normals and linear colors are ready to use. The field factories below animate the same source forms with per-instance variation. A standard material will respond to a scene differently from the field's thin-leaf shader.
 
 ### Buffers for another renderer
 
@@ -84,7 +85,7 @@ const detail = plant.material.map ? getPlantMap(plant.material.map) : null
 | `index` | Uint16 or Uint32 triangle indices. Element counts are given by `components` for the vertex channels. |
 | `bounds` | `min` and `max` triples covering only referenced vertices. Fully absent geometry has empty arrays and zero bounds. |
 
-`material` includes the color space, two-sided flag, roughness, metalness and optional detail map key. `getPlantMap('tissue')` and `getPlantMap('vine')` generate 256 × 256 linear RGBA data on demand. The 128 × 128 `pad` map packs flecks, radial veins, petal folds and the leaf rim. The returned record includes channel labels, wrap mode, dimensions and pixel bytes. These are detail masks. Use vertex colors as the base color. Cache one copy of each required map in your asset manager.
+`material` includes the color space, two-sided flag, roughness, metalness and optional detail map key. `getPlantMap('tissue')`, `getPlantMap('vine')`, `getPlantMap('boxHedge')` and `getPlantMap('yewHedge')` generate 256 × 256 linear RGBA data on demand. The 128 × 128 `pad` map packs flecks, radial veins, petal folds and the leaf rim. The returned record includes channel labels, wrap mode, dimensions and pixel bytes. These are detail masks. Use vertex colors as the base color. Cache one copy of each required map in your asset manager.
 
 ### Original template attributes
 
@@ -102,7 +103,7 @@ This is the low-level, unposed template used by the procedural systems. Select t
 
 ## Terrain and fixed roots
 
-Grass, field crops, wild plants, vineyards and biomes accept `surfaceAt(x, z, out)`. Use the same triangle to interpolate the local ground height and its upward normal. One callback replaces the height and four neighbouring height samples that grass otherwise needs for a slope. Masks reject candidates first. A stationary camera does not resample the terrain during wind or growth updates.
+Grass, field crops, wild plants, hedges, vineyards and biomes accept `surfaceAt(x, z, out)`. Use the same triangle to interpolate the local ground height and its upward normal. One callback replaces the height and four neighbouring height samples that grass otherwise needs for a slope. Masks reject candidates first. A stationary camera does not resample the terrain during wind or growth updates.
 
 ```js
 import { createGrass } from 'weedsjs'
@@ -145,7 +146,7 @@ console.log(patch.roots, patch.lod, patch.index.length / 3)
 
 The two geometry calls are alternatives for a host that manages its own chunks. They bake one indexed draw per species and patch. Each variant is built once per call. Positions and joints include each root transform. The arrays follow the [single-plant layout](#buffers-for-another-renderer) and switch to 32-bit indices above 65,535 vertices. A baked patch stores its root count in `roots` or `geometry.userData.roots`. It has no animated wind, contact, lighting, per-instance vigor or camera fades. Cache the result per chunk and dispose of the geometry when unloading it.
 
-`plantCatalog[key].stand` indicates a compact representation for wild and understory plants. It preserves the indexed detail levels in `lods` and adds the string selector `lod: 'stand'`. The shape groups leaves, stems and flower heads separately, keeping their height, pigment and growth channels. For other species the batch helpers use `'far'` by default. Pass `lod: 'near'` or any supported level to bake the same roots at that detail.
+`plantCatalog[key].stand` indicates a compact representation for wild plants, understory plants, clipped hedges and climbing roses. It preserves the indexed detail levels in `lods` and adds the string selector `lod: 'stand'`. The shape groups leaves, stems and flower heads separately, keeping their height, pigment and growth channels. For other species the batch helpers use `'far'` by default. Pass `lod: 'near'` or any supported level to bake the same roots at that detail.
 
 `standAt` sets the transition distance in meters for wild or understory plants. The renderer staggers a short overlap per root and narrows each layer around its attachment. Both layers share the material and weather. This can temporarily draw two forms of a root. The 30 species in the first nine groups of the [catalog](#individual-plant-geometry) use this automatically as single-species fields. Set `standAt: false` to keep the ordinary far mesh until the distance cutoff. A custom engine can choose its own switch distance and overlap using the two baked meshes.
 
@@ -260,6 +261,87 @@ pond.update(camera, seconds, 0.4)
 - **Floating cover** · Roots of floating species sit at `waterLevel` (default 0). Their local Y origin is the water surface. Geometry covers the visible plant above it. Use a small positive offset if your water mesh has moving crests. Large lilies share planting sites and leave gaps for smaller plants.
 - **Open water** · `flowAt(x,z)` from 0 to 1 fades out floating cover. A value of 0.23 or more excludes its roots. For a clear channel, supply `channelAt(x,z)` as the signed distance in meters from its boundary, positive outside the channel. Both `pond` and `backwater` reserve extra space for the spread and drift of floating leaves. Allow more room for oversized plants.
 
+## Formal gardens
+
+Open the [garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal), [walk up to the rose](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal&view=gate) or [look down on the plan](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal&view=above). Use the detail selector to hold a tier while orbiting. See the [complete layout](../lab/garden.js).
+
+### Clipped hedges and topiary
+
+```js
+import { getHedgePlan, getPlantData } from 'weedsjs/geometry'
+
+const plan = getHedgePlan({
+  species: 'boxHedge', seed: 713,
+  path: [[-3, 1], [3, 1], [3, -2], [-3, -2]],
+  width: 0.49, height: 0.54, cornerRadius: 0.42, closed: true,
+  gaps: [{ segment: 0, from: 1.9, to: 4.1 }]
+})
+const ring = getPlantData(plan.species, { plan, lod: 'stand' })
+const piece = getPlantData(plan.species, { plan, span: 0, lod: 'near' })
+console.log(plan.length, plan.spans[0].key, ring.spans[0].bounds, piece.index.length / 3)
+```
+
+- **Layout** · Supply local `[x, z]` points in meters. `closed: true` or a repeated first point closes a loop. A gap uses a zero-based source segment and distances from its start, measured before rounding. Overlapping gaps merge. Each cut has a closed end and a clipped fringe. A gap may consume the whole segment.
+- **Corners** · `cornerRadius` measures the centerline radius. The default is 0.84 times the width. The planner shortens fillets to fit the adjoining runs and uses a miter for tight corners or zero radius. Allow space for both sides of a return. Split paths that cross, reverse or have too little room for their width.
+- **Terrain** · Pass `heightAt` or `surfaceAt` to sample the center and both sides of a run at construction. The crown follows the center elevation. Use one plan for all tiers. A ball or cone uses one height at its center.
+- **Editing** · Replan after a change. Match unchanged spans by `key`, since `index` can move when adding a gap. Each span carries a source `segment`, `kind` and conservative local `bounds` with `min` and `max` triples. The mesh exposes `spans` on the data or `geometry.userData`. Its `start` and `count` refer to the index array. Bake one span with `{ plan, span: index }` for independent updates, or draw the whole path as one mesh.
+- **Forms** · `boxHedge` defaults to 0.51 m wide and 0.54 m high. `yewHedge` defaults to 0.76 m wide and 1.55 m high. Choose `shape: 'ball'` or `'cone'` with `center: [x, z]` and `width` as the diameter. Omit the path and gaps for these forms.
+
+The animated renderer takes the same layout or prepared plan. Attach each group, update it with the host camera and elapsed seconds, then call `dispose()` on removal.
+
+```js
+import { createHedge } from 'weedsjs'
+
+const border = createHedge({ plan, castShadow: true })
+const cone = createHedge({
+  species: 'yewHedge', shape: 'cone', center: [1, -0.5], width: 0.9, height: 1.5
+})
+scene.add(border.group, cone.group)
+border.update(camera, seconds, 0.45)
+cone.update(camera, seconds, 0.45)
+```
+
+Each hedge keeps an opaque core and only moves its outer leaves. `setGrowth` and `setHeight` scale the crown above the ground. `setConditions` controls wetness, drought, season and maturity. Automatic selection uses the distance to the local bounds and builds each mesh on first use. A fixed `lod` overrides that selection. Use separate spans for a long path that runs past the camera.
+
+For custom materials, the core has organ ID 0. Sample the repeating `getPlantMap(species)` at `uv * 1.63` with mipmaps. Its red channel carries the leaf relief. Subtract the tile mean (0.63 for box, 0.67 for yew), multiply by 1.48 and add 1 to modulate linear color. The fringe has ID 1 and uses its own vertex color. The raw template stores ground elevation in `organ.w` and the leaf pivot in `hinge.xyz`.
+
+### Climbing roses
+
+```js
+import { getPlantData } from 'weedsjs/geometry'
+
+const clearanceAt = (x, y) => Math.hypot(x, Math.max(0, y - 1.48)) - 0.84
+function guide(sign) {
+  const path = [[sign * 0.936, 0], [sign * 0.936, 1.48]]
+  for (let i = 1; i <= 10; i++) {
+    const a = i * Math.PI / 18
+    path.push([sign * 0.936 * Math.cos(a), 1.48 + 0.936 * Math.sin(a)])
+  }
+  return { path, clearanceAt, seed: sign < 0 ? 713 : 727, bloom: 'pink', maturity: 0.48 }
+}
+const roses = [-1, 1].map(sign => getPlantData('climbingRose', {
+  ...guide(sign), lod: 'mid'
+}))
+```
+
+For the animated version, pass each guide to `createWallPlant({ species: 'climbingRose', ...guide(sign) })`. Set `origin`, `normal` and `up` to place the local XY plane on a wall or freestanding trellis. Positive Z points out from the support.
+
+- **Opening** · `clearanceAt(x, y)` supplies signed Euclidean distance in local meters at the final scale. Return positive values outside the opening and zero or negative values inside. The function must never overestimate free space. The planner checks entire stem segments, reserves room for rotating leaves and keeps the full flower within its clearance. A guide that enters the opening stops at the last safe node. Rebuild the plant when changing this mask, guide or masked height. The existing `allowAt` predicate samples growth sites. Use the distance function for a hard boundary.
+- **Flowers** · Pick `bloom: 'pink'`, `'cream'` or `'red'`. Move `maturity` from about 0.2 for buds through 0.48 for open flowers to 1 for hips. `fruit` controls hip retention. Winter leaves the woody structure. The raw rose template uses `anchor` for the folded petal position and `hinge.xyz` for the base of each flower. The posed buffers expose `joint` in the same frame as `position`.
+
+### Garden detail costs
+
+[![One rose arch and garden seen from three cameras at four detail levels](media/garden-tiers.webp)](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal&view=above&tier=mid&seed=713)
+
+The [garden view](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal&view=garden&tier=near&seed=713) at 16:9 includes two closed box borders, two topiary shapes, one yew hedge with an opening and two roses. These counts use seed 713 and the renderer's indexed geometry. The lab reports only visible plant meshes, counting each interleaved buffer once. Texture storage, inactive meshes, the ground, timber frame and shadow passes are excluded. Zooming in can cull whole meshes.
+
+| Detail | Triangles | Plant draws | Active buffer bytes |
+| --- | ---: | ---: | ---: |
+| Near | 164,662 | 7 | 19,436,712 |
+| Mid | 38,132 | 7 | 4,735,344 |
+| Far | 8,528 | 7 | 952,200 |
+| Stand | 3,312 | 7 | 382,608 |
+
 ## Wall plants
 
 ```js
@@ -277,9 +359,9 @@ vine.update(camera, seconds, 0.45)
 fern.update(camera, seconds, 0.45)
 ```
 
-A wall uses local X to the right, Y up, Z outwards. Set `origin`, `normal` and optional `up` in the parent frame. Ivy, Virginia creeper and the house grapevine take a path of at least two local `[x, y]` anchors. The first point is the root. Straight sections are resampled by distance and corners are rounded within the adjacent spans. Avoid a 180° reversal. Use separate guides for long walls or sharp returns.
+A wall uses local X to the right, Y up, Z outwards. Set `origin`, `normal` and optional `up` in the parent frame. Ivy, Virginia creeper, climbing roses and the house grapevine take a path of at least two local `[x, y]` anchors. The first point is the root. Straight sections are resampled by distance and corners are rounded within the adjacent spans. Avoid a 180° reversal. Use separate guides for long walls or sharp returns.
 
-Optional `depthAt(x, y)` supplies shallow surface relief in meters along local Z. `allowAt(x, y)` limits new lateral growth beside an opening. Draw the main guide around the opening and leave room for leaf tips. The guide does not raycast arbitrary meshes. The path, internode spacing, optional masks and seed are construction inputs. Recreate a plant after the edit, then call `dispose()` on the old one. A climber's `outline` reports its guide length and branch, leaf and fruit counts. Three distance tiers are available on High, two on Eco. A fixed `lod` loads just that mesh. `wallFern` and `stonecrop` use a single point on a joint instead of a guide.
+Optional `depthAt(x, y)` supplies shallow surface relief in meters along local Z. `allowAt(x, y)` limits new lateral growth beside an opening. Draw the main guide around the opening and leave room for leaf tips. The guide does not raycast arbitrary meshes. The path, internode spacing, optional masks and seed are construction inputs. Recreate a plant after the edit, then call `dispose()` on the old one. A climber's `outline` reports its guide length and branch, leaf and fruit counts. Three distance tiers are available on High, two on Eco. Climbing roses add a compact `stand` mesh at long range and report the flower count in `outline.blooms`. A fixed `lod` loads just that mesh. `wallFern` and `stonecrop` use a single point on a joint instead of a guide.
 
 In the lab, open **Old gateway → Edit vine**. Drag a handle to move it. The dashed curve previews the guide and the geometry changes on release. **Copy path** copies the factory call. Use **Reset vine** to restore the initial shape. The same `path`, `depthAt` and `allowAt` are supported by the CPU geometry functions in local wall coordinates.
 

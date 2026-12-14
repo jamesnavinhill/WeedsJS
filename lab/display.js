@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import {plantCatalog} from 'weedsjs'
 import {labBackdrop} from './horizon.js'
 import {habitats} from './stages.js'
+import {gardenViews} from './garden.js'
 
 export async function createDisplay(container,gl){
   const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:gl})
@@ -20,14 +21,14 @@ export async function createDisplay(container,gl){
   sun.shadow.bias=-.00015
   const focus=new T.Vector3(),eye=new T.Vector3()
   const orbit=new T.Spherical(),home=new T.Spherical()
-  let key='',specimen=false,quality=1,subject=null,guiding=false
+  let key='',specimen=false,quality=1,subject=null,guiding=false,garden='garden'
   const settings={
     noon:[0xd2ecff,0xffe8bc,2.06,0xfff1d4,4.14,0xaecbca],
     sunset:[0xb8d3f0,0xf5c9ad,1.91,0xffc475,4.35,0xdbbc8e],
     cloud:[0xdce9fe,0xdedbc3,2.88,0xfff5e1,1.03,0xb1c3ba]
   }
   function light(mode){
-    const evening=mode==='sunset',wall=key==='gateway'||key==='windowBox'
+    const evening=mode==='sunset',wall=key==='gateway'||key==='windowBox'||key==='formal'
     let [zenith,soil,skyStrength,keyColor,intensity,mist]=settings[mode]
     if(specimen){
       skyStrength*=.79;intensity*=.68
@@ -35,10 +36,11 @@ export async function createDisplay(container,gl){
     }
     const wide=key==='wetland'||key==='backwater'||key==='pond'||key==='shallows',woods=key==='woodland'||key==='springWood'
     const range=specimen?7:habitats[key].range
-    scene.background=new T.Color(specimen?mist:evening?0x998e88:0x91b4ca)
+    if(key==='formal')mist=evening?0xe4c89e:mode==='cloud'?0xcbd6cf:0xd9dfd0
+    scene.background=new T.Color(specimen||key==='formal'?mist:evening?0x998e88:0x91b4ca)
     scene.fog=new T.Fog(woods?0x8e9b71:mist,specimen?3.9:wall?6.6:range*.29,specimen?8:wall?17:range*(wide?1.18:.977))
     backdrop.paint(mode)
-    sky.visible=!specimen
+    sky.visible=!specimen&&key!=='formal'
     fill.color.set(zenith);fill.groundColor.set(soil)
     fill.intensity=woods?skyStrength*.81:skyStrength
     sun.color.set(keyColor);sun.intensity=woods?intensity*.89:intensity
@@ -49,7 +51,7 @@ export async function createDisplay(container,gl){
     sun.shadow.intensity=mode==='cloud'?.37:.76
     sun.castShadow=quality===1||specimen
     sun.target.position.copy(focus)
-    const z=specimen?.77:wall?.65:evening?-.85:-.39
+    const z=specimen?.77:key==='formal'?.41:wall?.65:evening?-.85:-.39
     sun.position.set(evening?-.82:-.68,evening?.47:1.04,z).normalize().multiplyScalar(15).add(focus)
     sun.shadow.needsUpdate=true
   }
@@ -67,15 +69,17 @@ export async function createDisplay(container,gl){
       sun.shadow.needsUpdate=true
       return
     }
-    const amount=mobile&&!specimen?(key==='gateway'?1.42:key==='windowBox'?Math.max(1,1.31/(camera.aspect*home.radius)):1.12):1
+    const gardenScale=garden==='above'?Math.max(1,.933/camera.aspect):garden==='garden'?1.08:1.28
+    const amount=mobile&&key==='formal'?gardenScale:mobile&&!specimen?(key==='gateway'?1.42:key==='windowBox'?Math.max(1,1.31/(camera.aspect*home.radius)):1.12):1
     camera.position.setFromSpherical(orbit).multiplyScalar(amount)
     // On a phone, look along the lily bed so both blooms fit vertically.
+    if(key==='formal'&&garden==='garden'&&mobile)camera.position.x-=.21
     if(key==='pond')camera.position.applyAxisAngle(camera.up,-.87*(1-T.MathUtils.smoothstep(camera.aspect,.56,1.02)))
     camera.position.add(focus)
     if(specimen&&scene.fog){
       scene.fog.near=orbit.radius+1
       scene.fog.far=orbit.radius+5
-    }else if((key==='gateway'||key==='windowBox')&&scene.fog){
+    }else if((key==='gateway'||key==='windowBox'||key==='formal')&&scene.fog){
       scene.fog.near=orbit.radius*amount+1
       scene.fog.far=orbit.radius*amount+9
     }else if(habitats[key]?.wide&&scene.fog){
@@ -83,7 +87,8 @@ export async function createDisplay(container,gl){
       scene.fog.near=Math.max(view+.31,range*.24)
       scene.fog.far=Math.max(view+3.4,range*.932)
     }
-    camera.lookAt(focus)
+    if(key==='formal'&&garden==='garden'&&mobile)camera.lookAt(.06,1.18,.326)
+    else camera.lookAt(focus)
     camera.updateMatrixWorld()
     sky.position.copy(camera.position)
     sun.shadow.needsUpdate=true
@@ -118,7 +123,7 @@ export async function createDisplay(container,gl){
     camera.fov=specimen?33:camera.aspect<.86?43:36
     // Reserve room for the bottom controls without tilting the plant.
     camera.clearViewOffset()
-    const offset=guiding?-.018:specimen?(camera.aspect<.87?.142:.087):camera.aspect<.87?.065:.024
+    const offset=guiding?-.018:key==='formal'?(camera.aspect<.87?.134:garden==='above'?.093:.049):specimen?(camera.aspect<.87?.142:.087):camera.aspect<.87?.065:.024
     camera.setViewOffset(innerWidth,innerHeight,0,Math.round(innerHeight*offset),innerWidth,innerHeight)
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(Math.min(quality?1.5:1,devicePixelRatio))
@@ -126,19 +131,21 @@ export async function createDisplay(container,gl){
     if(subject)frameSpecimen(subject)
     else place()
   }
-  function setup(view,q,mode,mesh){
+  function setup(view,q,mode,mesh,preset='garden'){
     guiding=false
+    garden=preset
     subject=mesh??null
     key=view;specimen=!Object.hasOwn(habitats,key);quality=q
     if(specimen){
       const floating=plantCatalog[view].profile.floating
       const flat=['whiteClover','plantain','daisy','dandelion','stonecrop','wallFern','woodFern','lawn','redClover'].includes(view)
-      const facing=['houseVine','virginiaCreeper','ivy','trailingPelargonium'].includes(view)
+      const facing=['houseVine','climbingRose','virginiaCreeper','ivy','trailingPelargonium'].includes(view)
       focus.set(0,0,0)
       eye.set(facing?.52:.81,floating?2.2:flat?1.46:facing?.17:.48,floating?1.61:flat?1.94:facing?2.77:2.33)
     }else{
-      focus.fromArray(habitats[key].target)
-      eye.fromArray(habitats[key].eye)
+      const position=key==='formal'?gardenViews[garden]:habitats[key]
+      focus.fromArray(position.target)
+      eye.fromArray(position.eye)
     }
     home.setFromVector3(eye.sub(focus))
     orbit.copy(home)
@@ -149,7 +156,7 @@ export async function createDisplay(container,gl){
     const wall=key==='gateway'||key==='windowBox'
     orbit.theta-=dx*.006
     if(wall)orbit.theta=T.MathUtils.clamp(orbit.theta,-.91,.91)
-    orbit.phi=T.MathUtils.clamp(orbit.phi+dy*.004,.148,wall?1.71:1.506)
+    orbit.phi=T.MathUtils.clamp(orbit.phi+dy*.004,key==='formal'?.017:.148,wall?1.71:1.506)
     orbit.radius=T.MathUtils.clamp(orbit.radius*zoom,home.radius*(wall?.37:.285),Math.max(home.radius*(wall?1.17:1.89),habitats[key]?.wide??0))
     place()
   }

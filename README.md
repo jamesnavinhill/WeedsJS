@@ -1,12 +1,12 @@
 <h1 align="center">WeedsJS</h1>
-<p align="center">Procedural grass, wild plants, crops and vines for <strong>Three.js</strong> · WebGPU &amp; WebGL 2</p>
+<p align="center">Procedural grass, crops, vines and garden plants for <strong>Three.js</strong> · WebGPU &amp; WebGL 2</p>
 
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/"><img src="docs/media/open-lab.svg" width="328" alt="Launch live demo"></a>
 </p>
 
 <p align="center">
-  <a href="https://maxliebscher.github.io/WeedsJS/"><img src="docs/media/field-loop.gif" width="100%" alt="Sunflowers and barley in the wind, ripening grapes, autumn leaves, a window box, meadow flowers, a dandelion setting seed, a water lily opening and a ball rolling through grass"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/"><img src="docs/media/field-loop.gif" width="100%" alt="Sunflowers and barley in the wind, ripening grapes, autumn leaves, a window box, climbing roses, meadow flowers, a dandelion setting seed, a water lily opening and a ball rolling through grass"></a>
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 
 ## Plant library
 
-**73 catalog entries · 19 biomes · 15 interactive habitats**
+**76 catalog entries · 19 biomes · 16 interactive habitats**
 
 [![Great burnet, knapweed, red clover and oxeye daisies in the hay meadow](docs/media/hayfield.webp)](https://maxliebscher.github.io/WeedsJS/plants.html?site=hayfield)
 
@@ -38,6 +38,18 @@ Mow the [hay meadow](https://maxliebscher.github.io/WeedsJS/plants.html?site=hay
 </p>
 
 Open a scene and choose **Wide view** to see how individual plants give way to distant stands.
+
+### Formal gardens
+
+<p align="center">
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?species=boxHedge&amp;shape=ball"><img src="docs/media/topiary.webp" width="32%" alt="A round box topiary inside a clipped hedge with rounded corners"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=formal&amp;view=gate"><img src="docs/media/climbing-rose.webp" width="32%" alt="Pale pink climbing roses opening along the arch"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=formal"><img src="docs/media/formal-garden.webp" width="32%" alt="A rose arch in a yew hedge between two closed box borders"></a>
+</p>
+
+Explore the [rose arch](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal), then switch to [Overhead](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal&view=above) to see how the hedges meet at each corner. The garden reports triangles, plant draws and active buffer size for every detail level. Try [a red rose](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal&view=gate&bloom=red) or [a clipped yew cone](https://maxliebscher.github.io/WeedsJS/plants.html?species=yewHedge&shape=cone).
+
+Build [a hedge from a path](docs/API.md#clipped-hedges-and-topiary) and keep [the arch clear](docs/API.md#climbing-roses) as the leaves move. Both work in the field renderer and the CPU geometry package.
 
 ### Ponds and shallow water
 
@@ -64,7 +76,7 @@ Select a plant name in any habitat to inspect its geometry. At the [old gateway]
 
 ### Individual plants and patches
 
-In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 73 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
+In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 76 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
 
 ```js
 import { createPlantGeometry, getPlantData, createStandGeometry, plantCatalog } from 'weedsjs/geometry'
@@ -109,7 +121,7 @@ Open any scene below. Drag to look around, walk with **WASD** and use **Tune** t
 
 Compare [Wild Meadow, Painterly and Lawn](https://maxliebscher.github.io/WeedsJS/?grass&light=noon) in the same wind. Switch clumping off to see how patches form. [Mow a strip](https://maxliebscher.github.io/WeedsJS/?strip&look=0&view=far&tune=growth) and press **Regrow** to watch the cut recover. In a game, pass a moving contact point to bend the grass underfoot.
 
-Earlier loops · [Fields and vineyards](https://raw.githubusercontent.com/maxliebscher/WeedsJS/538864c34746df720b21ff773b566e55bbe3af21/docs/media/field-loop.gif) · [Wild plants](https://raw.githubusercontent.com/maxliebscher/WeedsJS/5c34b7bf8db015abe195578842bc20dd0d61504c/docs/media/field-loop.gif)
+Earlier loops · [Fields and vineyards](https://raw.githubusercontent.com/maxliebscher/WeedsJS/538864c34746df720b21ff773b566e55bbe3af21/docs/media/field-loop.gif) · [Wild plants](https://raw.githubusercontent.com/maxliebscher/WeedsJS/5c34b7bf8db015abe195578842bc20dd0d61504c/docs/media/field-loop.gif) · [Seasons and ponds](https://raw.githubusercontent.com/maxliebscher/WeedsJS/d40ddaefdb1b8bb441c15f69464d3d7b088149a0/docs/media/field-loop.gif)
 
 ## Quick start
 
@@ -156,7 +168,7 @@ Open the URL Vite prints. The comparison lives at `/`, the plant library at `/pl
 | `npm test` | Tests placement, growth, weather, detail levels and buffer reuse. |
 | `npm run build` | Writes three standalone pages to `dist/`. Keep them together for offline navigation. |
 | `npm run check` | Exercises both backends in Chrome after building. Requires WebGPU. |
-| `npm run check:plants` | Tests all 73 entries, 15 habitats, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
+| `npm run check:plants` | Tests all 76 entries, 16 habitats, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
 | `npm run motion` | Samples brightness changes in moving grass after building. Requires Chrome with WebGPU. |
 
 ## License

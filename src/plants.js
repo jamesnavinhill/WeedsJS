@@ -6,6 +6,7 @@ import {thicketShape} from './brambles.js'
 import {bloomCropShape} from './bloom-crops.js'
 import {rootCropShape} from './roots.js'
 import {wildPlantProfiles,climberProfiles} from './species.js'
+import {hedgeProfiles} from './hedge-plan.js'
 import {groundShape} from './groundcover.js'
 import {vergeShape} from './verge.js'
 import {fernShape} from './ferns.js'
@@ -208,7 +209,7 @@ export function plantBuilder(species){
     }
     let count=0
     const ranges=indices.map(a=>count+=a.length)
-    if(Object.hasOwn(wildPlantProfiles,species)||Object.hasOwn(climberProfiles,species)){
+    if(Object.hasOwn(wildPlantProfiles,species)||Object.hasOwn(climberProfiles,species)||Object.hasOwn(hedgeProfiles,species)){
       for(const range of indices)orientFaces(range,positions,normals)
     }
     const Index=data.count>65535?T.Uint32BufferAttribute:T.Uint16BufferAttribute

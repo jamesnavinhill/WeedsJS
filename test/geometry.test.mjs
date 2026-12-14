@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {Vector3} from 'three'
-import {plantCatalog,createPlantGeometry,getPlantData,getPlantTemplate,getPlantMap,getStandData,createStandGeometry} from 'weedsjs/geometry'
+import {plantCatalog,getHedgePlan,createPlantGeometry,getPlantData,getPlantTemplate,getPlantMap,getStandData,createStandGeometry} from 'weedsjs/geometry'
 
 function audit(d){
   const {attributes:a,index,components,bounds,material}=d
@@ -51,8 +51,35 @@ test('standalone geometry imports and runs in Node without renderer modules or a
   execFileSync(process.execPath,['--input-type=module','-e',script])
 })
 
-test('all 73 entries expose independent, finite and indexed detail levels',()=>{
-  assert.equal(Object.keys(plantCatalog).length,73)
+test('a worker can receive a hedge plan and transfer the posed garden buffers without a renderer',async()=>{
+  const {Worker}=await import('node:worker_threads')
+  const {once}=await import('node:events')
+  const plan=getHedgePlan({species:'yewHedge',path:[[-3,0],[3,0]],gaps:[{segment:0,from:2,to:4}]})
+  const body=`
+    import {workerData,parentPort} from 'node:worker_threads'
+    import {registerHooks} from 'node:module'
+    registerHooks({resolve(id,context,next){
+      if(id==='three/webgpu'||id==='three/tsl')throw Error('renderer dependency')
+      return next(id,context)
+    }})
+    const {getPlantData}=await import(workerData.entry)
+    const hedge=getPlantData('yewHedge',{plan:workerData.plan,lod:'stand',span:1})
+    const rose=getPlantData('climbingRose',{seed:39,lod:'stand',bloom:'cream'})
+    const buffers=[hedge,rose].flatMap(d=>[d.index.buffer,...Object.values(d.attributes).map(a=>a.buffer)])
+    parentPort.postMessage([hedge,rose],buffers)
+  `
+  const url=new URL('data:text/javascript,'+encodeURIComponent(body))
+  const worker=new Worker(url,{workerData:{plan,entry:import.meta.resolve('weedsjs/geometry')}})
+  try{
+    const [[hedge,rose]]=await once(worker,'message')
+    assert.deepEqual(hedge,getPlantData('yewHedge',{plan,lod:'stand',span:1}))
+    assert.deepEqual(rose,getPlantData('climbingRose',{seed:39,lod:'stand',bloom:'cream'}))
+    assert.ok(hedge.spans[0].key===plan.spans[1].key&&rose.index.length>0)
+  }finally{await worker.terminate()}
+})
+
+test('all 76 entries expose independent, finite and indexed detail levels',()=>{
+  assert.equal(Object.keys(plantCatalog).length,76)
   assert.ok(Object.isFrozen(plantCatalog))
   for(const [species,info] of Object.entries(plantCatalog)){
     assert.ok(Object.isFrozen(info)&&Object.isFrozen(info.lods))
@@ -111,7 +138,7 @@ test('public template ranges and maps preserve the shader inputs',()=>{
       for(const a of Object.values(raw.attributes))assert.equal(a.count,raw.attributes.position.count)
     }
   }
-  for(const name of ['tissue','vine','pad']){
+  for(const name of ['tissue','vine','pad','boxHedge','yewHedge']){
     const map=getPlantMap(name)
     assert.equal(map.data.length,map.width*map.height*4)
     assert.equal(map.channels.length,4)

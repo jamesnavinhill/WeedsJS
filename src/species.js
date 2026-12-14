@@ -80,6 +80,8 @@ export const climberProfiles=Object.freeze({
     green:0x23532c,tips:0x669044,ripe:0x3a6232,detail:2.2,mid:5.7}),
   virginiaCreeper:Object.freeze({label:'Virginia creeper',height:2.38,internode:.133,leaf:.144,girth:.008,fan:.44,
     green:0x376627,tips:0x91aa43,ripe:0xb52926,detail:2.82,mid:6.7}),
+  climbingRose:Object.freeze({label:'Climbing rose',height:2.43,internode:.108,leaf:.171,girth:.017,fan:.32,
+    green:0x21462c,tips:0x7d9d3e,ripe:0xa36532,blooms:true,detail:3.37,mid:7.84,standAt:14}),
   houseVine:Object.freeze({label:'House grapevine',height:2.24,internode:.167,leaf:.189,girth:.035,fan:.49,
     green:0x46681e,tips:0x99b941,ripe:0xd08b2b,detail:3.58,mid:7.85})
 })

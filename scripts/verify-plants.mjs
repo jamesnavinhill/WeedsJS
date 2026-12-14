@@ -81,8 +81,8 @@ try{
   assert.ok(sample.includes('houseVine')&&!sample.includes('[0.02,2.85]'))
   await p.click('#dismiss');await p.click('#reset');await p.click('#edit')
 
-  assert.equal(await p.locator('#habitat option').count(),15)
-  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','springWood','winterEdge']){
+  assert.equal(await p.locator('#habitat option').count(),16)
+  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','formal','springWood','winterEdge']){
     await p.selectOption('#habitat',name)
     const view=await shot(name)
     assert.equal(view.site,name)
@@ -120,6 +120,32 @@ try{
       const restored=await idle()
       assert.equal(restored.triangles,view.triangles)
     }
+    if(name==='formal'){
+      let triangles=Infinity,bytes=Infinity
+      for(const lod of ['near','mid','far','stand']){
+        await p.selectOption('#tier',lod)
+        const d=await idle()
+        assert.equal(d.lod,lod)
+        assert.equal(+d.plantDraws,7)
+        assert.ok(+d.plantTriangles>0&&+d.plantTriangles<triangles)
+        assert.ok(+d.plantBytes>0&&+d.plantBytes<bytes)
+        triangles=+d.plantTriangles;bytes=+d.plantBytes
+      }
+      assert.ok(triangles<5000&&bytes<524288)
+      await p.selectOption('#tier','auto')
+      await p.selectOption('#bloom','cream')
+      const planted=(await idle()).planted
+      for(const view of ['gate','above','garden']){
+        await p.selectOption('#gardenView',view)
+        const d=await shot('formal-'+view)
+        assert.equal(d.view,view)
+        assert.equal(d.planted,planted)
+      }
+      await slide('age',99)
+      await p.selectOption('#season','winter')
+      assert.equal((await shot('formal-winter')).planted,planted)
+      await p.selectOption('#season','peak')
+    }
     if(name==='winterEdge'){
       assert.equal(view.season,'winter')
       await p.selectOption('#light','sunset')
@@ -141,6 +167,21 @@ try{
     assert.ok(+d.triangles>10)
     assert.equal(await p.locator('#lod button').count(),info.lods.length+Number(info.stand))
   }
+  await p.selectOption('#catalog','boxHedge')
+  for(const shape of ['ball','cone']){
+    await p.selectOption('#shape',shape)
+    await shot('box-'+shape)
+    await p.click('#copy')
+    assert.ok((await p.textContent('#code')).includes('shape: "'+shape+'"'))
+    await p.click('#dismiss')
+  }
+  await p.selectOption('#catalog','climbingRose')
+  await p.selectOption('#bloom','red')
+  await p.click('#lod [data-key=stand]')
+  await shot('rose-stand')
+  await p.click('#copy')
+  assert.match(await p.textContent('#code'),/bloom: "red"/)
+  await p.click('#dismiss')
   await p.selectOption('#catalog','grapeHyacinth')
   await p.selectOption('#season','summer')
   await idle()
@@ -176,12 +217,15 @@ try{
   await p.click('#habitats')
   await p.selectOption('#habitat','pasture')
   await shot('narrow-pasture')
+  await p.selectOption('#habitat','formal')
+  await p.selectOption('#gardenView','above')
+  await shot('narrow-formal')
   assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('button,select,input')].filter(e=>{
     const b=e.getBoundingClientRect()
     return b.width&&(b.x<-.5||b.right>innerWidth+.5||b.bottom>innerHeight+.5)
   }).map(e=>e.id||e.textContent)),[])
   assert.deepEqual(errors,[])
-  console.log(backend+' · 15 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
+  console.log(backend+' · 16 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
 }finally{
   await browser.close()
 }

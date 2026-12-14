@@ -3,9 +3,10 @@ import {attribute,positionGeometry,normalGeometry,transformNormalToView,vec3,nor
   mix,float,smoothstep,sin,length} from 'three/tsl'
 import {finite,positive,unit,fieldState,LeafMaterial,pigment,centroid,gustNode,maps} from './foliage.js'
 import {plantCatalog,getPlantTemplate} from './geometry.js'
+import {roseTiers} from './climbing.js'
 
 function wallMaterial(u,info){
-  const vine=info.group==='climber',grape=info.species==='houseVine'
+  const vine=info.group==='climber',grape=info.species==='houseVine',rose=info.species==='climbingRose'
   const mat=new LeafMaterial({side:T.DoubleSide})
   const organ=attribute('organ','vec4'),hinge=attribute('hinge','vec4')
   const anchor=attribute('anchor','vec3'),tint=attribute('tint','vec4')
@@ -15,8 +16,9 @@ function wallMaterial(u,info){
   const age=u.ripe.add(float(.5).sub(birth).mul(.11)).add(u.stress.mul(.22)).saturate()
   let open=smoothstep(birth,birth.add(vine?.062:.19),u.growth)
   if(info.profile.blooms){
-    const bloom=smoothstep(.12,.4,age).mul(smoothstep(.69,.93,age).oneMinus())
-    open=open.mul(kind.equal(3).select(bloom,kind.equal(4).select(smoothstep(.56,.88,age),1)))
+    const bloom=smoothstep(rose?.066:.12,rose?.218:.4,age).mul(smoothstep(.69,.93,age).oneMinus())
+    const fruit=smoothstep(.56,.88,age)
+    open=open.mul(kind.equal(3).select(bloom,kind.equal(4).select(vine?fruit.mul(u.fruit):fruit,1)))
   }
   if(vine&&info.species!=='ivy'){
     const bare=leaf.or(kind.equal(4)).or(kind.equal(3))
@@ -24,7 +26,8 @@ function wallMaterial(u,info){
   }else if(!vine)open=open.mul(kind.equal(3).select(u.winter.oneMinus(),1))
   // The runner stays attached. Leaf tips respond to wind as a rotation
   // about their petiole. Veins share the same hinge, phase and rotation.
-  const base=vine?anchor:hinge.xyz
+  const base=rose?kind.equal(3).select(hinge.xyz,anchor):vine?anchor:hinge.xyz
+  const pose=rose?kind.equal(3).select(mix(anchor,positionGeometry,smoothstep(.221,.483,age)),positionGeometry):positionGeometry
   const phase=hinge.x.mul(12).add(hinge.y.mul(19)).add(hinge.z.mul(8))
   const pressure=gustNode(hinge,u,.11,.44).mul(u.wind.clamp(-2,2))
   const flutter=sin(u.time.mul(4.35).add(phase)).mul(u.gusts)
@@ -33,7 +36,7 @@ function wallMaterial(u,info){
   const s=sin(angle),c=angle.cos()
   const sway=leaf.select(open,0)
   const offset=vec3(axis.x.mul(c.sub(1)).sub(axis.y.mul(s)),axis.x.mul(s).add(axis.y.mul(c.sub(1))),0)
-  const p=mix(base,positionGeometry,open).add(offset.mul(sway))
+  const p=mix(base,pose,open).add(offset.mul(sway))
   const growth=vine?float(1):u.growth
   mat.positionNode=p.mul(u.height.div(info.height)).mul(growth)
   const up=leaf.select(.17,.05)
@@ -82,32 +85,45 @@ export function createWallPlant(options={}){
   const state=fieldState(group,windDirection,height,options)
   const {u}=state
   u.growth.value=unit(growth,'growth')
-  const fixed=options.lod==null?-1:typeof options.lod==='string'?info.lods.indexOf(options.lod):options.lod
-  if(options.lod!=null&&(!Number.isInteger(fixed)||!info.lods[fixed]))throw new RangeError('Invalid plant detail level')
-  const levels=fixed<0?(quality?[0,1,2]:[0,1]):[fixed]
-  const templates=levels.map(lod=>getPlantTemplate(species,{...options,lod}))
+  const auto=options.lod==null||options.lod==='auto'
+  const fixed=typeof options.lod==='string'?info.lods.indexOf(options.lod):options.lod
+  const stand=!!info.profile.standAt&&options.lod==='stand'
+  if(!auto&&!stand&&(!Number.isInteger(fixed)||!info.lods[fixed]))throw new RangeError('Invalid plant detail level')
+  const levels=auto?(quality?[0,1,2]:[0,1]):[stand?'stand':fixed]
+  if(auto&&info.profile.standAt)levels.push('stand')
+  // Keep one guide and opening test per plant. The compact rose retains
+  // every joint. Defer the rest unless a relief callback needs sampling.
+  const bake=auto&&species==='climbingRose'?roseTiers(options):null
+  const lazy=bake&&!options.depthAt
   const mat=wallMaterial(u,info)
-  const meshes=[],bounds=new T.Box3()
-  let outline=null
-  for(const raw of templates){
+  const meshes=new Map(),bounds=new T.Box3()
+  let outline=null,active=null
+  function load(level){
+    if(meshes.has(level))return meshes.get(level)
+    const lod=levels[level]
+    const raw=bake?bake(lod==='stand'?-1:lod):getPlantTemplate(species,{...options,lod})
     const g=new T.BufferGeometry()
     for(const [key,a] of Object.entries(raw.attributes))g.setAttribute(key,a)
     g.setIndex(raw.index)
-    g.setDrawRange(raw.start,raw.count)
+    g.setDrawRange(raw.start??0,raw.count??raw.index.count)
     g.computeBoundingBox()
-    bounds.union(g.boundingBox)
+    if(!lazy||!meshes.size)bounds.union(g.boundingBox)
     const mesh=new T.Mesh(g,mat)
-    mesh.name=info.label+' · '+raw.lod
+    mesh.name=info.label+' · '+(raw.lod??info.lods[lod]??lod)
     mesh.castShadow=castShadow
     mesh.receiveShadow=receiveShadow
     mesh.visible=false
     mesh.frustumCulled=false
-    meshes.push(mesh)
+    meshes.set(level,mesh)
     group.add(mesh)
-    if(raw.pathLength!=null){
-      outline={length:raw.pathLength,shoots:raw.shootCount,leaves:raw.leafCount,bunches:raw.bunchCount}
+    if(!outline&&raw.pathLength!=null){
+      outline={length:raw.pathLength,shoots:raw.shootCount,leaves:raw.leafCount,bunches:raw.bunchCount??0}
+      if(raw.bloomCount!=null)outline.blooms=raw.bloomCount
     }
+    return mesh
   }
+  if(lazy)load(levels.length-1)
+  else for(let i=0;i<levels.length;i++)load(i)
   let disposed=false
   const local=new T.Vector3(),clip=new T.Matrix4(),frustum=new T.Frustum(),box=new T.Box3()
   function update(camera,seconds,wind=.55,contact=null,debug=false){
@@ -115,22 +131,30 @@ export function createWallPlant(options={}){
     const eye=state.update(camera,seconds,wind,contact,debug)
     const scale=u.height.value/info.height
     const d=bounds.distanceToPoint(local.copy(eye).divideScalar(scale))*scale
-    const level=fixed>=0?0:d>info.distances[0]?0:quality&&d<info.distances[1]?2:1
+    const level=!auto?0:info.profile.standAt&&d>info.profile.standAt?levels.length-1:
+      d>info.distances[0]?0:quality&&d<info.distances[1]?2:1
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(group.matrixWorld)
     frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth)
     box.copy(bounds).expandByPoint(local.set(0,0,0)).expandByScalar(.095)
     box.min.multiplyScalar(scale);box.max.multiplyScalar(scale)
-    const visible=d<distance&&u.growth.value>0&&frustum.intersectsBox(box)
-    for(let i=0;i<meshes.length;i++)meshes[i].visible=visible&&i===level
+    const visible=!bounds.isEmpty()&&d<distance&&u.growth.value>0&&frustum.intersectsBox(box)
+    if(active)active.visible=false
+    if(visible){active=load(level);active.visible=true}
   }
   return {group,outline,update,setConditions:state.setConditions,
     setGrowth(value){u.growth.value=unit(value,'growth')},
-    setHeight(value){u.height.value=positive(value,'height')},
+    setHeight(value){
+      if(species==='climbingRose'&&options.clearanceAt&&value!==height){
+        throw new RangeError('Rebuild masked roses at the new height to preserve clearance')
+      }
+      u.height.value=positive(value,'height')
+    },
     dispose(){
       if(disposed)return
       disposed=true
       group.removeFromParent()
-      for(const m of meshes)m.geometry.dispose()
+      for(const m of meshes.values())m.geometry.dispose()
+      meshes.clear()
       group.clear()
       mat.dispose()
     }}
