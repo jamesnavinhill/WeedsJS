@@ -1,40 +1,85 @@
 // Root crops use the same point-and-organ contract as field plants. Each
 // level adds a few authored organs to the rooted silhouette without changing it.
-// Wide heart-shaped leaves need most of their width near the shoulder.
-// The outer rows remain intact when extra foliage emerges in the near field.
+// The outer leaves persist in every view. Spend their limited budget
+// on a curved outline with a single vertex at each end.
 function broadLeaf(b,h,base,angle,length,rise,bow,width,mat,level,birth,curl,beet=false){
   const {vec,direction,across,step,pi}=h
   const forward=direction(angle),right=across(forward)
-  const segments=beet?[5,7,10][level]:[2,3,5][level]
-  const count=level===0||!beet&&level===1?2:3
-  const ribs=beet?1:.45
-  for(let i=0;i<=segments;i++){
-    const t=i/segments,s=Math.sin(pi*t)
-    const phase=t*3.1+angle
-    const widthCurve=beet&&level===0?
-      [.094,.46,.91,1,.76,.14][i]:
-      (.08+.94*Math.pow(Math.max(0,s),.56))*(1+.18*t)
-    const w=width*.5*(beet&&level>0?
-      .07+.95*Math.max(0,Math.sin(t*pi-.32*s))**.61:widthCurve)
-    const p=step(base,forward,length*(.63*t+.37*t*t),rise*t+bow*s,curl*length*.17*t*s)
-    const dy=rise+bow*pi*Math.cos(pi*t),dx=length*(.63+.74*t)
+  const coarse=beet?!level:level<2
+  const phase=angle*3.1+curl*4.7
+  const twist=.196*Math.sin(phase)+.52*curl
+  const cup=(beet?.31:-.267)+.088*Math.cos(phase)
+  const skew=.057*Math.sin(angle*5.1)
+  const span=coarse?(beet?.968:level?1.04:.943):1
+  const lateral=vec(),face=vec(),normal=vec(),q=vec()
+  let p,w,s
+  function section(t){
+    s=Math.sin(pi*t)
+    const dx=length*(.63+.74*t),dy=rise+bow*pi*Math.cos(pi*t)
     const up=vec(-dy*forward.x,dx,-dy*forward.z).normalize()
-    const roll=curl*Math.sin(phase)+.10*t
-    const lateral=right.clone().multiplyScalar(Math.cos(roll)).addScaledVector(up,Math.sin(roll))
-    const face=up.multiplyScalar(Math.cos(roll)).addScaledVector(right,-Math.sin(roll))
-    let start
-    for(let k=0;k<count;k++){
-      const side=2*k/(count-1)-1
-      const wave=ribs*Math.sin(t*16+1.6*side+angle*3)*s
-      const lip=beet?.11*Math.abs(side)+.16*wave:-.17*Math.abs(side)+.09*wave
-      const q=p.clone().addScaledVector(lateral,w*side*(1+.096*wave)).addScaledVector(face,w*lip)
-      const normal=face.clone().addScaledVector(lateral,side*(beet?-.24:.34)-.19*wave).normalize()
-      const light=(beet?.81:.86)+.21*t+.105*(1-Math.abs(side))+.067*wave
-      const j=b.point(q,normal,mat,t,side,light,base,level,birth)
-      if(!k)start=j
-    }
-    if(i)b.strip(start,count,level)
+    const roll=twist*(t-.25)+curl*Math.sin(angle+t*3.1)*(beet||coarse?1:.72)
+    lateral.copy(right).multiplyScalar(Math.cos(roll)).addScaledVector(up,Math.sin(roll))
+    face.copy(up).multiplyScalar(Math.cos(roll)).addScaledVector(right,-Math.sin(roll))
+    const offset=length*(.321*curl*t*s+1.63*skew*t*t)
+    p=step(base,forward,length*(.63*t+.37*t*t),rise*t+bow*s,offset)
+    const spread=beet?Math.sin(pi*t-.35*s):s
+    w=width*.5*span*(.07+.96*spread**.58)*(beet?1:1+.16*t)
   }
+  function point(t,side){
+    const edge=Math.abs(side)
+    const wave=s*(.68*Math.sin(17*t+1.6*side+phase)+.32*Math.sin(29*t+phase-side))
+    const ripple=(beet?.164:.11)*wave
+    const fold=cup*s+ripple+(coarse?.103*Math.cos(phase+t*8)*side:0)
+    const reach=side*(1+skew*side+.113*wave)
+    q.copy(p).addScaledVector(lateral,w*reach).addScaledVector(face,w*fold*edge*edge)
+      .addScaledVector(forward,edge*w*s*(coarse?.105*(side*Math.cos(phase)-wave):.02*side*Math.cos(phase)))
+    normal.copy(face).addScaledVector(lateral,-2*side*fold).normalize()
+    const light=(beet?.81:.86)+.21*t+.105*(1-edge)+.067*wave
+    return b.point(q,normal,mat,t,side,light,base,level,birth)
+  }
+  const ridge=t=>{section(t);return point(t,0)}
+  const start=ridge(0)
+  if(coarse&&(beet||level)){
+    // The stalk and tip are shared. Extra ribs push the blade up
+    // between the two shoulders instead of raising the whole leaf.
+    function pair(t){
+      section(t)
+      return [point(t,-1),point(t,1)]
+    }
+    const a=pair(beet?.24:.275)
+    const first=ridge(beet?.327:.483)
+    const middle=beet?pair(.527):null
+    const last=beet?ridge(.69):first
+    const z=pair(beet?.784:.71)
+    const tip=ridge(1)
+    for(let i=0;i<2;i++){
+      const triangle=(u,v,w)=>i?b.triangle(u,v,w,level):b.triangle(u,w,v,level)
+      triangle(start,a[i],first)
+      if(beet){
+        triangle(first,a[i],middle[i])
+        triangle(first,middle[i],last)
+        triangle(last,middle[i],z[i])
+      }else triangle(first,a[i],z[i])
+      triangle(last,z[i],tip)
+    }
+    return
+  }
+  // Inner beet leaves have room for a turned lip on both sides.
+  const steps=coarse?3:beet?(level===2?12:7):length<.08?5:6
+  const count=coarse?2:beet?5:3
+  let row
+  for(let i=1;i<steps;i++){
+    const t=coarse?(i===1?.277:.694):i/steps
+    section(t)
+    for(let k=0;k<count;k++){
+      const index=point(t,2*k/(count-1)-1)
+      if(!k)row=index
+      if(i===1&&k)b.triangle(start,index,index-1,level)
+    }
+    if(i>1)b.strip(row,count,level)
+  }
+  const tip=ridge(1)
+  for(let j=0;j<count-1;j++)b.triangle(row+j,row+j+1,tip,level)
 }
 
 function potato(b,rng,h,variant){
@@ -70,7 +115,7 @@ function potato(b,rng,h,variant){
   function leafBase(spec){return spec.stem.at(spec.t)}
   function makeCompoundLeaf(spec,level){
     const parent=leafBase(spec),angle=spec.angle,d=direction(angle)
-    const start=parent
+    const start=parent,mark=b.mark()
     const span=.206+.026*(spec.id%3),rise=.056+.026*(spec.id%2)-.078*(1-spec.t)
     const end=step(start,d,span,rise)
     const birth=.025+.075*spec.t
@@ -86,6 +131,8 @@ function potato(b,rng,h,variant){
     }
     for(const side of [-1,1])leaflet(.53,side,false,level)
     leaflet(.94,0,true,level)
+    // Only the leaflets born with the stalk share its collapse point.
+    b.attach(mark,level,spec.stem.level===level?root:parent)
     const meta={...spec,base:start,angle,span,rise,birth,at,leaflet,level}
     leaves.push(meta)
     return meta
@@ -166,6 +213,16 @@ function potato(b,rng,h,variant){
   makeCompoundLeaf({id:5,stem:fourth,t:.55,angle:angles[3]+Math.PI*.66},2)
   makeCompoundLeaf({id:8,stem:fourth,t:.84,angle:angles[3]+.36},2)
   makeCompoundLeaf({id:9,stem:third,t:.88,angle:angles[2]+.63},2)
+  // Young leaves close the two shoots without a flower cluster. The
+  // last shoot emerges in this same tier and folds all the way to soil.
+  for(const stem of [stems[1],fourth]){
+    const mark=b.mark()
+    for(const side of [-1,1]){
+      broadLeaf(b,h,stem.tip,stem.angle+side*1.43,.052+.006*side,.021,.015,.037,
+        leafLight,2,.158,side*.37)
+    }
+    b.attach(mark,2,stem.level===2?root:stem.tip)
+  }
   for(const head of heads){
     for(let i=0;i<5;i++){
       const a=i*turn/5+.2,dir=head.radial(a)
@@ -208,8 +265,10 @@ function beet(b,rng,h,variant){
     const size=.337-.19*t+(rng()-.5)*.054
     const width=.238-.077*t+.028*rng()
     const birth=.01+.018*i
+    const mark=b.mark()
     if(level>0)b.stalk([root,base],[.008,.005],stem,level,3,birth)
     broadLeaf(b,h,base,a,size,rise,arch,width,foliage[i%3],level,birth,(rng()-.5)*.64,true)
+    b.attach(mark,level,root)
   }
 }
 
