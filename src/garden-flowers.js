@@ -9,6 +9,56 @@ export function gardenFlowerShape(kind,b,rng,h,variant=0){
   return balcony(b,rng,h,variant,kind)
 }
 
+// The upper pair carry a longer, cupped lip. A second, smaller set of
+// petals opens out of the same throat only on the double blooms.
+const upper=[[.55,-.48],[.94,-.39],[1.046,-.06],[.96,.32],[.55,.47]]
+const lower=[[.62,-.54],[1,-.23],[.98,.24],[.57,.54]]
+const short=[[.72,-.55],[1.04,.01],[.69,.55]]
+const curled=[[.31,-.315],[.67,-.488],[.964,-.34],[1.048,-.067],[1.014,.06],
+  [1,.228],[.835,.424],[.564,.457],[.302,.302]]
+function petal(b,p,frame,r,angle,mat,level,outline,inner=false){
+  const {n,ray}=frame,d=ray(angle),edge=ray(angle+pi*.5)
+  const lean=.153*Math.sin(angle*3.1)
+  const cup=(inner?.32:.163)+.117*Math.sin(angle*2.7+.61)
+  const lift=inner?.321:.0
+  const k=b.point(p,n,mat,0,0,.319,p,level,.23)
+  let last
+  for(const [t,s] of outline){
+    const height=lift*t+cup*t*t+.36*s*s+lean*t*s
+    const v=p.clone().addScaledVector(d,r*t).addScaledVector(edge,r*s).addScaledVector(n,r*height)
+    const face=n.clone().addScaledVector(d,-lift-2*cup*t-lean*s)
+      .addScaledVector(edge,-.72*s-lean*t).normalize()
+    const j=b.point(v,face,mat,t,s*2,.41+.729*t,p,level,.23)
+    if(last!==undefined)b.triangle(k,last,j,level)
+    last=j
+  }
+}
+
+// Orient each anther to the floret. The central style stays visible in
+// the middle tier while the outer filaments retract into the receptacle.
+function pollen(b,p,{n,ray},size,phase,eye,tier){
+  for(let i=0;i<5;i++){
+    const angle=phase+i*golden,level=i?2:Math.max(1,tier)
+    const spread=i?.114+.041*Math.cos(angle):0
+    const height=i?.19+.034*Math.sin(angle):.221
+    const width=i?.058:.079
+    const d=ray(angle)
+    const end=p.clone().addScaledVector(d,spread*size).addScaledVector(n,height*size)
+    const base=b.point(p,p.clone().sub(end).normalize(),eye,0,0,.29,p,level,.23)
+    const tip=i?base:b.point(end.clone().addScaledVector(n,width*size),n,eye,1,0,1.08,p,level,.23)
+    for(let j=0;j<3;j++){
+      const side=ray(angle+j*turn/3),v=end.clone().addScaledVector(side,width*size)
+      b.point(v,side.addScaledVector(n,.22).normalize(),eye,.82,0,.84,p,level,.23)
+    }
+    for(let j=0;j<3;j++){
+      const u=tip+1+j,v=tip+1+(j+1)%3
+      b.triangle(base,v,u,level)
+      if(!i)b.triangle(tip,u,v,level)
+    }
+    if(i)b.triangle(base+1,base+2,base+3,level)
+  }
+}
+
 function pelargoniumHead(b,h,center,r,normal,colors,level,phase){
   const {paint,flower}=h,{n,ray}=planeFrame(h,normal)
   const eye=paint(0xffcb93,0x90472c,.59,flower)
@@ -22,11 +72,16 @@ function pelargoniumHead(b,h,center,r,normal,colors,level,phase){
     const size=r*(i<6?.48:.35)
     const disc=planeFrame(h,face)
     for(let j=0;j<5;j++){
-      const d=disc.ray(turn*j/5+a)
-      b.petal(p,d,face,size*(j<2?1.06:.86),colors[(j===2||i%3===0)?1:0],tier,.23,p,true)
+      const angle=turn*j/5+a
+      const length=size*(j<2?1.06:.86)*(.984+.071*Math.sin(angle*1.72))
+      const mat=colors[(j===2||i%3===0)?1:0]
+      const outline=tier===2?curled:j<2?upper:j===2?lower:short
+      petal(b,p,disc,length,angle,mat,tier,outline)
     }
-    const dot=p.clone().addScaledVector(face,.064*r)
-    tuft(b,h,dot,.09*r,.092*r,eye,Math.max(1,tier),a,4)
+    if(i<6&&i%3!==2)for(let j=0;j<3;j++){
+      petal(b,p,disc,size*(.628+.091*j),a+.52+j*turn/3,colors[j%2],2,curled,true)
+    }
+    pollen(b,p,disc,size,a,eye,tier)
   }
 }
 
@@ -57,6 +112,7 @@ function balcony(b,rng,h,v,kind){
   const colors=palette.map(c=>paint(c,0x91513e,.82,flower))
   const phase=v*.61+1.14
   const stems=trail?5:orange?4:6
+  const rim=orange?{lobes:0}:{lobes:5,pleat:.112}
   for(let i=0;i<stems;i++){
     const hanging=trail&&i!==1||orange&&i===0
     const q=(i/(stems-1)-.5)*2
@@ -93,7 +149,7 @@ function balcony(b,rng,h,v,kind){
       const radius=(orange?.073:trail?.068:.073)*(1-.29*t)*(.93+.24*rng())
       const tier=j%3===1&&i%2?1:0,stamp=b.mark()
       b.thread(p,center,.0042,angle+pi*.5,stem,tier,-.2,.69,p)
-      fanLeaf(b,h,center,n,radius,tone,tier,angle,{lobes:orange?0:5,band:!trail&&!orange&&j%3===0?band:null,
+      fanLeaf(b,h,center,n,radius,tone,tier,angle,{...rim,band:!trail&&!orange&&j%3===0?band:null,
         fold:.21+.17*rng(),teeth:orange?.03:.091,count:orange?11:15})
       b.attach(stamp,tier,p)
       if(hanging&&j>2){
@@ -102,11 +158,11 @@ function balcony(b,rng,h,v,kind){
         extra.z+=.033
         b.thread(p,extra,.0038,angle+pi*.5,stem,1,-.2,.53,p)
         fanLeaf(b,h,extra,n.clone().addScaledVector(d,-.64),radius*.93,leaves[(i+j)%3],
-          1,a,{lobes:orange?0:5,fold:.28})
+          1,a,{...rim,fold:.28})
         b.attach(trailingLeaf,1,p)
       }else if(j%2===1){
         const extra=p.clone().lerp(center,.22).addScaledVector(up,.025)
-        fanLeaf(b,h,extra,n.clone().addScaledVector(d,-.52),radius*.78,leaves[(i+j)%3],2,a,{lobes:orange?0:5})
+        fanLeaf(b,h,extra,n.clone().addScaledVector(d,-.52),radius*.78,leaves[(i+j)%3],2,a,orange?rim:{...rim,count:30})
       }
     }
     const count=hanging&&i%2===0?2:1

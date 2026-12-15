@@ -85,9 +85,10 @@ export function planeFrame(h,normal){
 export function fanLeaf(b,h,base,normal,radius,mat,level,phase,options={}){
   const {n,ray}=planeFrame(h,normal)
   const {lobes=0,band=null,aspect=1,teeth=.066,
-    count=lobes?lobes*3:9,fold=.26,point=.0}=options
+    count=lobes?lobes*3:9,fold=.26,point=.0,pleat=0}=options
   const forward=ray(phase),side=ray(phase+pi*.5)
-  const center=base.clone().addScaledVector(n,radius*.14)
+  const center=pleat?base:base.clone().addScaledVector(n,radius*.14)
+  const rim=pleat&&level<2?[]:null
   const core=b.point(center,n,mat,.5,0,1.04,base,level,-.2)
   const rings=band?[.48,.67,1]:[1]
   let last
@@ -95,11 +96,19 @@ export function fanLeaf(b,h,base,normal,radius,mat,level,phase,options={}){
     const first=last===undefined?core+1:last+count
     for(let i=0;i<count;i++){
       const a=i*turn/count,co=Math.cos(a),si=Math.sin(a)
-      const wave=lobes?(.81+.19*Math.cos(a*lobes)):1
+      const wave=pleat?.877+.123*Math.cos(a*lobes):lobes?.81+.19*Math.cos(a*lobes):1
       const len=t*radius*(1+t*(wave-1+teeth*Math.cos(a*7+phase)+point*co))
       const p=base.clone().addScaledVector(forward,co*len*aspect).addScaledVector(side,si*len)
       p.addScaledVector(n,radius*(.14*(1-t)-fold*co*co*t*t+.115*t*Math.sin(a*3+phase)))
       const face=n.clone().addScaledVector(forward,co*.38).addScaledVector(side,.44*si).normalize()
+      // In a pleated leaf the band follows the same flutes as the rim.
+      if(pleat){
+        const lift=.51*Math.cos(a*lobes)+Math.sin(a*2+phase)
+        const slope=pleat*t*(.51*lobes*Math.sin(a*lobes)-2*Math.cos(a*2+phase))
+        p.addScaledVector(n,radius*(pleat*t*t*lift-.14))
+        face.addScaledVector(forward,-si*slope).addScaledVector(side,co*slope).normalize()
+      }
+      if(rim&&t===1)rim.push({p,face})
       const pigment=band&&t===.67?band:mat
       const shade=(.85+.11*co+.064*Math.sin(a*5+phase))*(i%3===0?1.13:1)
       b.point(p,face,pigment,.5+.5*co*t,si*t,shade,base,level,-.2)
@@ -111,6 +120,18 @@ export function fanLeaf(b,h,base,normal,radius,mat,level,phase,options={}){
       b.triangle(last+j,first+k,last+k,level)
     }
     last=first
+  }
+  // Soften the two shoulders of each lobe, leaving the notch open.
+  // The added facets fold back into the existing rim at mid distance.
+  if(rim)for(let i=0;i<count;i++){
+    const a=turn*(i+.5)/count
+    if(Math.cos(a*lobes)<0)continue
+    const l=rim[i],j=(i+1)%count,r=rim[j]
+    const anchor=l.p.clone().lerp(r.p,.5)
+    const p=anchor.clone().lerp(base,-.091).addScaledVector(n,pleat*radius*.34)
+    const face=l.face.clone().lerp(r.face,.5).normalize()
+    const v=b.point(p,face,mat,.5+.5*Math.cos(a),Math.sin(a),.97,base,2,-.2,anchor)
+    b.triangle(last+i,v,last+j,2)
   }
 }
 
