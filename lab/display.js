@@ -59,18 +59,22 @@ export async function createDisplay(container,gl){
   function light(mode){
     const evening=mode==='sunset',wall=key==='gateway'||key==='windowBox'||key==='formal'
     let [zenith,soil,skyStrength,keyColor,intensity,mist]=settings[mode]
+    const kitchen=specimen&&plantCatalog[key].profile.harvest
     if(specimen){
-      skyStrength*=.79;intensity*=.68
-      mist=0xc4c9ad
+      skyStrength*=kitchen?.864:.79;intensity*=kitchen?.802:.68
+      mist=kitchen?(evening?0xd9b690:0x9eb5ac):0xc4c9ad
     }
     const wide=key==='wetland'||key==='backwater'||key==='pond'||key==='shallows',woods=key==='woodland'||key==='springWood'
     const range=specimen?7:habitats[key].range
     const forest=key==='primeval'
     const bed=key==='vegetables'||key==='rootBed'||key==='fruitGarden'
     if(bed){
-      soil=evening?0xffbe86:0xffe6c6
-      skyStrength*=.878;intensity*=1.24
-      mist=evening?0xeac292:mode==='cloud'?0xc7d7c7:0xd9e4c3
+      const cross=key==='rootBed'
+      soil=evening?0xffb875:cross?0xf9cb9c:0xffddb5
+      zenith=mode==='cloud'?0xe6f6fe:evening?0xbdcff5:0xc2e8ff
+      skyStrength*=cross?1.01:.938;intensity*=cross?.913:1.168
+      keyColor=evening?0xffb25f:mode==='cloud'?0xfff8ec:0xffe0aa
+      mist=evening?0xedbb88:mode==='cloud'?0xbbcdbd:key==='fruitGarden'?0xabbc8b:0xc6d4a9
     }
     if(forest){
       zenith=mode==='cloud'?0xc5ddfa:0x98dae9
@@ -97,11 +101,15 @@ export async function createDisplay(container,gl){
     Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:.06,far:36})
     sun.shadow.camera.updateProjectionMatrix()
     sun.shadow.normalBias=radius*(specimen?.0023:.0016)
-    sun.shadow.intensity=mode==='cloud'?.37:forest?.93:.76
+    sun.shadow.intensity=mode==='cloud'?.37:forest?.93:bed?.867:.76
+    sun.shadow.radius=bed?garden==='overhead'?1.5:2.87:specimen?2.36:1.5
     sun.castShadow=quality===1||specimen
     sun.target.position.copy(focus)
     const z=specimen?.77:key==='formal'?.41:bed&&!evening?.47:wall?.65:evening?-.85:-.39
     if(forest)sun.position.set(evening?.067:.62,evening?.375:1.24,-1)
+    else if(key==='rootBed'&&garden!=='overhead')sun.position.set(evening?-.82:-.46,evening?.38:.739,1.065)
+    else if(kitchen)sun.position.set(-.873,evening?.47:.82,evening?-.538:.341)
+    else if(bed&&!evening)sun.position.set(-.743,.947,.584)
     else sun.position.set(evening?-.82:-.68,evening?.47:1.04,z)
     sun.position.normalize().multiplyScalar(15).add(focus)
     if(forest){
@@ -192,11 +200,23 @@ export async function createDisplay(container,gl){
       camera.aspect<.86?(key==='primeval'?69:43):lens
     // Reserve room for the bottom controls without tilting the plant.
     camera.clearViewOffset()
-    const offset=guiding?-.018:closeBed?
+    const climbing=closeBed&&garden==='climbing'&&!mobile
+    const offset=guiding?-.018:climbing&&innerHeight<625?.022:closeBed?
       (mobile?(innerHeight<700?.193:.162):innerHeight<615?.131:.066):topView?(mobile?.154:.087):
       key==='primeval'?(mobile?.13:.028):key==='formal'?(mobile?.134:garden==='above'?.093:.049):
       specimen?(mobile?.142:.087):mobile?.065:.024
-    const x=portrait?Math.round(innerWidth*view.shift*portrait):0
+    // Only measure the panel on a preset change or resize. The same
+    // projection is used for picking and drawing the crop.
+    let x=portrait?Math.round(innerWidth*view.shift*portrait):0
+    camera.zoom=1
+    if(closeBed&&!mobile&&view.rightExtent){
+      const panel=document.querySelector('.controls')?.getBoundingClientRect()
+      if(panel?.left>innerWidth*.5){
+        camera.zoom=T.MathUtils.clamp((panel.left-72)/innerHeight,.68,1)
+        const edge=innerWidth*.5+view.rightExtent*innerHeight*camera.zoom
+        x=Math.round(T.MathUtils.clamp(edge-panel.left+22,0,innerHeight*.34))
+      }
+    }
     camera.setViewOffset(innerWidth,innerHeight,x,Math.round(innerHeight*offset),innerWidth,innerHeight)
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(Math.min(quality?1.5:1,devicePixelRatio))
@@ -211,7 +231,7 @@ export async function createDisplay(container,gl){
     key=view;specimen=!Object.hasOwn(habitats,key);quality=q
     if(specimen){
       const floating=plantCatalog[view].profile.floating
-      const flat=['whiteClover','plantain','daisy','dandelion','stonecrop','wallFern','woodFern','lawn','redClover'].includes(view)
+      const flat=['cabbage','strawberry','pumpkin','whiteClover','plantain','daisy','dandelion','stonecrop','wallFern','woodFern','lawn','redClover'].includes(view)
       const facing=['houseVine','climbingRose','virginiaCreeper','ivy','trailingPelargonium'].includes(view)
       focus.set(0,0,0)
       eye.set(facing?.52:.81,floating?2.2:flat?1.46:facing?.17:.48,floating?1.61:flat?1.94:facing?2.77:2.33)

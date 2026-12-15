@@ -3,7 +3,7 @@ import {attribute,frontFacing,positionLocal,mix,texture,positionWorld,cameraView
   dot,vec2,vec3,vec4,float,fwidth,smoothstep as fadeBetween,cos,sin,normalize,reflect} from 'three/tsl'
 import {plantCatalog,createBiome,createVineyard,windowBoxLayout,createWallPlant,createPlantGeometry,getPlantMap,random} from 'weedsjs'
 
-import {gardenLeafTint,attachStorageDetail} from '../src/tissue.js'
+import {gardenLeafTint,produceFinish,attachStorageDetail} from '../src/tissue.js'
 import {buildGarden,gardenViews} from './garden.js'
 import {buildHarvest,harvestSites} from './harvest.js'
 import {buildWoodland,woodlandViews} from './primeval.js'
@@ -389,12 +389,16 @@ export function buildSpecimen(species,opts){
     const sample=texture(detail,attribute('uv','vec2').mul(hedge?1.63:1))
     geometry.getAttribute('organ').gpuType=T.IntType
     const part=float(attribute('organ','uint'))
-    if(produce){
+    if(produce&&fruitRoughness!=null){
+      const uv=attribute('uv','vec2'),skin=part.equal(4).select(1,0)
+      const finish=produceFinish(species,sample,uv,part.equal(1).select(1,0),skin)
+      mat.colorNode=finish.color
+      mat.roughnessNode=part.equal(4).select(finish.polish.mul(-.421).add(fruitRoughness).clamp(.24,.96),roughness)
+    }else if(produce){
       const blade=(species==='cabbage'?part.equal(1).or(part.equal(2)):part.equal(1)).select(1,0)
       const tint=geometry.userData.material.map==='gardenLeaf'?gardenLeafTint(species,sample):vec3(sample.g.sub(.5).mul(1.38))
       mat.colorNode=tint.mul(blade).add(1)
       if(opts.underground)attachStorageDetail(mat,vec4(part,attribute('uv','vec2').y,attribute('uv','vec2').x.mul(2).sub(1),0))
-      if(fruitRoughness!=null)mat.roughnessNode=part.equal(4).select(fruitRoughness,roughness)
     }else if(hedge){
       const depth=sample.r.sub(species==='yewHedge'?.67:.63).mul(1.48).add(1)
       mat.colorNode=vec3(mix(depth,float(1),part))
@@ -418,9 +422,19 @@ export function buildSpecimen(species,opts){
   group.scale.setScalar(1/width)
   const plane=new T.PlaneGeometry(52,52).rotateX(-Math.PI/2)
   const floating=plantCatalog[species].profile.floating
-  const floor=new T.MeshStandardMaterial({roughness:floating?.45:1,color:floating?0x35615e:0xbbbea3})
+  const floor=produce?new T.MeshStandardNodeMaterial({roughness:1}):
+    new T.MeshStandardMaterial({roughness:floating?.45:1,color:floating?0x35615e:0xbbbea3})
+  if(produce){
+    // A soft contact patch centred on the planted stem. The bounding
+    // box centre may be far away on a spreading runner or a long vine.
+    const delta=positionLocal.xz.add(vec2(center.x/width,center.z/width))
+    const r2=dot(delta,delta)
+    const ambient=fadeBetween(0,.012,r2).mul(.29).add(fadeBetween(0,.23,r2).mul(.24)).add(.47)
+    const tone=mix(vec3(.514,.485,.391),vec3(.31,.372,.333),fadeBetween(.034,3.54,r2))
+    floor.colorNode=tone.mul(ambient)
+  }
   const ground=new T.Mesh(plane,floor)
-  ground.position.y=Math.min(0,box.min.y-center.y)-.0002*width
+  ground.position.y=produce&&!opts.underground?-center.y:Math.min(0,box.min.y-center.y)-.0002*width
   ground.scale.setScalar(width)
   ground.receiveShadow=true
   group.add(ground)

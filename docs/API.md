@@ -103,7 +103,9 @@ const pos = attributes.position
 console.log(pos.getX(visibleIndices[0]))
 ```
 
-This is the low-level, unposed template used by the procedural systems. Select the draw range using **index** offsets `start` and `count`. Attributes can be interleaved, so respect `data.stride`, `offset` and `itemSize`, or use the standard attribute getters. Crop and wild plants use `tint` (fresh linear RGB and transmission), `ripeTint`, `organ` (part, longitudinal fraction, lateral coordinate, emergence), `hinge` (attachment and tier) and optional `anchor`. Maize and sunflowers include `curl` and `curlNormal` morph offsets. In a vineyard template, `spur` stores the shoot origin and part, `hinge` the local attachment and birth, and `organ` the detail UVs, tone and exposure. Grass uses parametric ribbon positions and a `shape` direction, blade number and role. Use `getPlantData` for conventional XYZ geometry.
+This is the low-level, unposed template used by the procedural systems. Select the draw range using **index** offsets `start` and `count`. Some near meshes skip a coarse hull stored at the front of the buffer. With a Three.js `BufferGeometry`, call `geometry.setDrawRange(start, count)` to draw one surface. `getPlantData` already extracts the requested range.
+
+Attributes can be interleaved, so respect `data.stride`, `offset` and `itemSize`, or use the standard attribute getters. Crop and wild plants use `tint` (fresh linear RGB and transmission), `ripeTint`, `organ` (part, longitudinal fraction, lateral coordinate, emergence), `hinge` (attachment and tier) and optional `anchor`. Maize and sunflowers include `curl` and `curlNormal` morph offsets. In a vineyard template, `spur` stores the shoot origin and part, `hinge` the local attachment and birth, and `organ` the detail UVs, tone and exposure. Grass uses parametric ribbon positions and a `shape` direction, blade number and role. Use `getPlantData` for conventional XYZ geometry.
 
 ## Terrain and fixed roots
 
@@ -213,8 +215,8 @@ These counts cover one pass over the plants in a default bed. The camera sits at
 
 | Bed and seed | Plants | High triangles | Eco triangles | High at 10 m |
 | --- | ---: | ---: | ---: | ---: |
-| `vegetables`, 52 | 24 | 44,434 | 13,346 | 13,346 |
-| `fruitGarden`, 327 | 27 | 51,233 | 15,337 | 15,337 |
+| `vegetables`, 52 | 24 | 43,816 | 13,346 | 13,346 |
+| `fruitGarden`, 327 | 27 | 47,827 | 15,167 | 15,167 |
 | `rootBed`, 151 | 42 | 11,448 | 11,040 | 8,328 |
 
 Use `quality: 0` for Eco. Close-up and compact meshes overlap during a transition. A fixed layout limits each instance buffer to the largest group of roots sharing one variant, up to 2,048 slots per buffer. Wind alone never moves a root between batches.
@@ -223,7 +225,13 @@ Use `quality: 0` for Eco. Close-up and compact meshes overlap during a transitio
 
 By default all four root crops omit the underground mesh, its map and its shader code. Enable `underground: true` only for individual root crops or the `rootBed` biome. Your scene must expose the soil face to see them. The lab opens this cutaway by default in the root bed. [Compare the closed row](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&underground=0) with [a potato cross section](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&view=tubers). `beet` is sugar beet and `beetroot` is red beet.
 
-For a custom renderer, organ 10 identifies roots and stolons. Organ 11 identifies tubers. The optional `material.storageMap` is `rootSkin`, a 160 × 160 RGBA mask for scars, grain, eyes and eye rims. `material.fruitRoughness` gives the skin finish for organ 4 on pickable plants. The 192 × 192 `gardenLeaf` map carries the central rib, puckering, side veins and edge of cabbage, tomato, pepper and beetroot leaves. Use linear data, clamped UVs and mipmaps. Both maps are available through `getPlantMap`.
+For a custom renderer, organ 10 identifies roots and stolons. Organ 11 identifies tubers. The optional `material.storageMap` is `rootSkin`, a 160 × 160 RGBA mask for scars, grain, eyes and eye rims.
+
+### Garden surface maps
+
+For pickable plants, `material.map` is `produce`. A single 192 × 192 RGBA lookup supplies leaf veins and relief in red and green, fruit streaks and skin pores in blue and alpha. Apply the first pair to blades (organ 1) and the last pair to fruit (organ 4). The alpha channel contains detail, so keep the surface opaque. Use `material.fruitRoughness` as the base roughness for fruit. As the plant recedes, filter the fine highlights back to the base finish.
+
+The 192 × 192 `gardenLeaf` map carries the central rib, puckering, side veins and margin of cabbage and beetroot leaves. Include cabbage wrappers (organ 2) in the leaf mask. Retrieve the maps with `getPlantMap`, upload as linear data and use clamped UVs and mipmaps.
 
 ## Seasonal collection
 

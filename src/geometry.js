@@ -17,6 +17,7 @@ import {padPixels} from './aquatics.js'
 import {palmatePixels} from './butterbur.js'
 import {strapPixels} from './harts-tongue.js'
 import {storagePixels} from './storage.js'
+import {producePixels} from './produce.js'
 import {gardenLeafPixels} from './cabbage.js'
 import {hedgeProfiles} from './hedge-plan.js'
 import {hedgeShape,hedgePixels} from './hedge-shape.js'
@@ -39,7 +40,8 @@ function register(species,profile,group,variants=3){
   const distances=grass?[11,6.2]:vine?[5.08,1.52]:[profile.mid,profile.detail]
   if(lods===extra)distances.push(species==='maize'?1.82:1.94)
   const materialMap=group==='hedge'?species:vine?'vine':species==='butterbur'?'palmate':
-    species==='hartsTongue'?'strap':['tomato','bellPepper','beetroot','cabbage'].includes(species)?'gardenLeaf':
+    species==='hartsTongue'?'strap':profile.harvest==='pick'?'produce':
+    species==='beetroot'||species==='cabbage'?'gardenLeaf':
     profile.pads&&species!=='pondweed'?'pad':group==='understory'||Object.hasOwn(wildPlantProfiles,species)||
     ['sunflower','flax','buckwheat','potato','beet'].includes(species)?'tissue':null
   registry[species]=Object.freeze({species,label,group,variants,lods,distances:Object.freeze(distances),
@@ -68,6 +70,7 @@ const hedgeChannels=['leaf depth','new growth','fold','leaf edge']
 const dataMaps={
   boxHedge:{channels:hedgeChannels,wrap:'repeat',generate:()=>hedgePixels(false)},
   yewHedge:{channels:hedgeChannels,wrap:'repeat',generate:()=>hedgePixels(true)},
+  produce:{channels:['leaf veins','leaf relief','fruit streaks','cuticle pores'],wrap:'clamp',generate:producePixels},
   rootSkin:{channels:['scars','grain','eyes','eye rim'],wrap:'clamp',generate:storagePixels},
   gardenLeaf:{channels:['midrib','puckering','branch veins','margin'],wrap:'clamp',generate:gardenLeafPixels},
   strap:{channels:['veins','rib relief','underside sori','leaf edge'],wrap:'clamp',generate:strapPixels},
@@ -112,7 +115,7 @@ function selection(species,o){
     season,fruit,underground,present:inSeason(info.profile,season)&&(info.profile.harvest!=='lift'||fruit>0)}
 }
 
-// Exact authoring buffers for custom shaders. Crop tiers share an index prefix.
+// Exact authoring buffers for custom shaders. Use start and count for every tier.
 // Grass uses four distinct ranges. Vines have independent topology at each LOD.
 export function getPlantTemplate(species,options={}){
   const selectionData=selection(species,options)
@@ -147,7 +150,7 @@ export function getPlantTemplate(species,options={}){
     const reduced=standShape(species,info.profile,shape,variant,seed,selectionData.underground)
     return {...selectionData,...reduced,start:0,count:reduced.ranges[0]}
   }
-  return {...selectionData,...shape,start:0,count:shape.ranges[level]}
+  return {...selectionData,...shape,start:level>=2?shape.nearOffset:0,count:shape.ranges[level]}
 }
 
 // The neutral pose evaluates growth and maturity at the plant's own root.
@@ -161,6 +164,7 @@ function herbPose(s){
   const winter=s.season==='winter',autumn=seasonalDrying(s.season)
   const leaves=winterLeaves(name,info.profile),keepSeeds=winterFruit(name)
   const currant=name==='redCurrant',pick=info.profile.harvest==='pick',head=info.profile.harvest==='head'
+  const nightshade=name==='tomato'||name==='bellPepper'
   const morph=maize?ramp(.682,.99,age)*ramp(.68,.92,g):sunflower?ramp(.62,1,age)*ramp(.68,.92,g):0
   const {position,normal,tint,ripeTint,organ,hinge}=a
   const delta=new Vector3(),ripe=new Color()
@@ -229,12 +233,19 @@ function herbPose(s){
       maize?1.12:leafy?1.19:cure||name==='reeds'?1.02:.86,age+(1-f)*.11)*ramp(.12,.82,stage)
     const cureAmount=Math.max(autumn*(info.profile.evergreen?.44:1),sat(drought*(.63+(1-f)*.31+Math.abs(side)*.15)))
     let mix=lerp(info.profile.harvest&&info.group!=='crop'?.26*yellow:yellow,1,cureAmount)
-    if(pick&&part===4)mix=ramp(.514,.826,ripen)
+    if(pick&&part===4)mix=ramp(.514,.826,ripen+(nightshade?(t-.43)*.102:0))
     if(head&&part===2)mix=ramp(.25,.85,age)
     if(part>=10)mix=ramp(.23,.82,age)
     if(part===4&&bramble)mix=ramp(.61,.95,age+t*.055)
     if(part===4&&currant)mix=ramp(.38,.85,age+(.37-birth)*.89)
-    c.fromBufferAttribute(tint,i).lerp(ripe.fromBufferAttribute(ripeTint,i),mix).multiplyScalar(1-.24*wetness)
+    c.fromBufferAttribute(tint,i).lerp(ripe.fromBufferAttribute(ripeTint,i),mix)
+    if((nightshade||name==='pumpkin')&&part===4){
+      const flush=mix*(1-mix)*Math.max(0,ripe.r-tint.getX(i))
+      c.r+=(nightshade?2.694:1.48)*flush
+      c.g+=(nightshade?.277:.614)*flush
+      c.b-=(nightshade?.024:.061)*flush
+    }
+    c.multiplyScalar(1-.24*wetness)
     out.part=part;out.u=side*.5+.5;out.v=t;out.thin=tint.getW(i)*(1-drought*.33)
     return true
   }

@@ -40,8 +40,22 @@ function mainCanePath(root,angle,height,reach,bend,hang,h,kind,count=7,interior=
     p.addScaledVector(side,.022*Math.sin(t*pi*1.65+angle)*t)
     path.push(p)
   }
-  // Branch origins sampled along this span also lie on the cheap cane.
-  if(!interior)for(let j=1;j<4;j++)path[j].lerpVectors(path[0],path[4],j/4)
+  // Give the lower cane a little sweep before it turns into its loaded arch.
+  // Keep the shoulder and fruit-bearing outer span fixed so cluster positions
+  // remain stable in the view and across compact/detail geometry.
+  if(!interior)for(let j=1;j<4;j++){
+    const u=j/4,curve=Math.sin(pi*u),p=path[j].lerpVectors(path[0],path[4],u)
+    p.addScaledVector(side,(.018+.016*Math.sin(angle*1.9))*curve)
+    p.y+=height*.046*curve
+    path[j]=p
+  }
+  if(!interior){
+    // Let the last cane section sag under its own tips while preserving the
+    // established outer fruit node at t=.91.
+    const droop=.044+.16*hang
+    path[5].y+=droop*.46/.54
+    path[6].y-=droop
+  }
   return path
 }
 
@@ -51,9 +65,10 @@ function lateralPath(origin,angle,length,rise,hang,h,count=4){
   const d=h.direction(angle),side=h.across(d),path=[]
   for(let i=0;i<count;i++){
     const t=i/(count-1),u=.18*t+.82*t*t
-    const p=h.step(origin,d,length*u,rise*(.20*t+.80*u)+.027*Math.sin(pi*t),
+    const curve=Math.sin(pi*t)
+    const p=h.step(origin,d,length*u,rise*(.20*t+.80*u)+(.027+.024*length)*curve,
       .013*Math.sin(angle+2.4*t)*t)
-    p.addScaledVector(side,.009*Math.sin(pi*t))
+    p.addScaledVector(side,(.009+.052*length)*curve)
     if(hang)p.y-=hang*t*t
     path.push(p)
   }
@@ -69,12 +84,12 @@ function makeLeafPlan(kind,origin,angle,size,level,paletteIndex,rng,h){
     const count=rng()>.48?5:3
     if(count===5){
       for(const sign of [-1,1]){
-        const q=base.clone().lerp(rachisEnd,.34)
+        const q=origin.clone().lerp(rachisEnd,.394)
         leaves.push({base:q,angle:angle+sign*.94,length:length*.56,width:spread*.70,rise:.004,arch:.006})
       }
     }
     for(const sign of [-1,1]){
-      const q=base.clone().lerp(rachisEnd,.64)
+      const q=origin.clone().lerp(rachisEnd,.686)
       leaves.push({base:q,angle:angle+sign*.66,length:length*.73,width:spread*.79,rise:.006,arch:.008})
     }
     leaves.push({base:rachisEnd,angle:angle+.06*(rng()-.5),length:length*.91,width:spread,rise:.008,arch:.01})
@@ -85,7 +100,7 @@ function makeLeafPlan(kind,origin,angle,size,level,paletteIndex,rng,h){
     return {kind:'fan',origin,base,angle,length:size*.76,radius:size*.56,
       level,paletteIndex,side,attachment:origin}
   }
-  return {kind:'blade',origin,base,angle,length:size*.98,width:size*.41,
+  return {kind:'blade',origin,base,angle,length:size*.94,width:size*.46,
     rise:size*(rng()-.22)*.42,arch:size*(.18+.38*rng()),level,paletteIndex,side,attachment:origin}
 }
 
@@ -200,7 +215,7 @@ function makePlan(name,rng,h,variant){
       const rise=(name==='raspberry'?.052:name==='blueberry'?.062:.073)+.078*rng()-.122*(j===lateralTs.length-1)
       const branchLevel=j===0||j===lateralTs.length-1?0:j%2?1:2
       const lateral=lateralPath(origin,sideAngle,length,rise,name==='raspberry'?.035+.035*rng():0,h,5)
-      const r0=baseRadius*(.56+.12*rng())
+      const r0=baseRadius*(.62+.14*rng())
       branches.push({path:lateral,radii:radiiFor(lateral,r0,.00115),material:twig,
         level:branchLevel,attachment:origin,role:'lateral'})
 
@@ -308,7 +323,7 @@ function emitBranch(b,branch,compact){
     compact?compactPath(branch.path,branch.radii,branch.role):branch
   const {path,radii}=reduced
   const level=compact?0:branch.level
-  const sides=compact?3:branch.role==='main'?5:4
+  const sides=compact?3:branch.role==='main'?5:radii[0]<.006?3:4
   if(compact&&branch.role==='lateral'){
     for(const angle of [0,Math.PI*.5])b.thread(path[0],path[1],radii[0]*1.17,angle,branch.material,0,-.2,.3,path[0],path[0])
     return
@@ -322,7 +337,7 @@ function emitBranch(b,branch,compact){
 // three blades start at the cane, even when the petioles disappear.
 function emitCompactKiteCluster(b,h,plan,mat){
   const root=plan.origin,roll=.483*Math.cos(plan.angle*2.365+root.y*6.37)
-  const extent=plan.kind==='compound'?1.447:plan.kind==='blade'?1.256:1.908
+  const extent=plan.kind==='compound'?1.29:plan.kind==='blade'?1.317:1.929
   const size=plan.length*extent
   for(const sign of [-1,0,1]){
     const a=plan.angle+sign*1.056,d=h.direction(a),side=h.across(d)
@@ -353,8 +368,8 @@ function emitFanLeaf(b,h,leafPlan,mat,compact){
       leafPlan.origin,leafPlan.origin)
   }
   fanLeaf(b,h,leafPlan.base.clone().addScaledVector(normal,-leafPlan.radius*.14),normal,leafPlan.radius,mat,level,leafPlan.angle,
-    {lobes:5,fold:compact?.43:.49,point:.16,teeth:compact?.075:.125,
-      count:compact?6:level===0?8:level===1?12:16})
+    {lobes:5,fold:compact?.39:.43,point:.035,teeth:compact?.055:.075,
+      count:compact?6:level===0?10:level===1?15:20})
   if(!compact&&level===2){
     // Five raised palmate veins meet at the petiole instead of crossing the
     // lobes as flat painted lines.
@@ -375,8 +390,8 @@ function emitSimpleBlade(b,h,plan,mat,compact){
       level,-.2,.27,plan.origin,plan.origin)
   }
   emitBlade(b,h,plan.base,plan.angle,plan.length,plan.rise,plan.width,mat,level,
-    plan.arch,plan.angle*.73,compact?.055:.11,
-    level===0?4:level===1?5:6)
+    plan.arch,plan.angle*.73,compact?.055:.17,
+    level===0?5:level===1?6:7)
   if(!compact&&level===2){
     const tip=h.step(plan.base,h.direction(plan.angle),plan.length*.76,plan.rise*.78)
     b.thread(plan.base,tip,.00072,plan.angle+pi*.5,mat,2,-.2,.24,plan.origin,plan.origin)
@@ -384,26 +399,34 @@ function emitSimpleBlade(b,h,plan,mat,compact){
   b.attach(start,level,plan.attachment)
 }
 
-function emitCompoundLeaf(b,h,plan,mat,compact){
-  const level=compact?0:plan.level,start=b.mark()
-  if(!compact)b.thread(plan.origin,plan.rachisEnd,.00155,plan.angle+pi*.5,mat,
-    level,-.2,.31,plan.origin,plan.origin)
-  const leaves=compact&&plan.leaves.length>3?
-    [plan.leaves[0],plan.leaves.at(-1)]:plan.leaves
-  for(const leaflet of leaves){
-    const d=h.direction(leaflet.angle)
-    const radius=Math.max(leaflet.width*.82,leaflet.length*.33)
-    const base=leaflet.base
-    const tilt=.698*Math.sin(leaflet.angle*2.621+plan.origin.y*7.3)
-    const normal=h.vec(-d.x*tilt,.785,-d.z*tilt).normalize()
-    fanLeaf(b,h,base.clone().addScaledVector(normal,-.14*radius),normal,radius,mat,level,leaflet.angle,
-      {aspect:Math.min(1.62,leaflet.length/(radius*2)),teeth:compact?.075:.135,
-        fold:compact?.28:.34,point:.08,count:compact?3:level===0?6:level===1?7:8})
-    if(!compact&&level>=1){
-      const tip=h.step(leaflet.base,d,leaflet.length*.76,leaflet.rise+leaflet.arch*.35)
-      b.thread(leaflet.base,tip,.00072,leaflet.angle+pi*.5,mat,level,-.2,.23,
-        plan.origin,plan.origin)
+// Individual leaflets start on the rachis. The centre crease, pointed
+// tip and uneven margin use the same few triangles as a flat fan.
+function emitCompoundLeaf(b,h,plan,mat){
+  const level=plan.level,start=b.mark(),steps=3+level
+  b.thread(plan.origin,plan.rachisEnd,.00254,plan.angle+pi*.5,mat,
+    level,-.2,.64,plan.origin,plan.origin)
+  for(const {base,angle,length,width,rise,arch} of plan.leaves){
+    const d=h.direction(angle),s=h.across(d)
+    const lean=.386*Math.sin(angle*2.621+plan.origin.y*7.3)
+    const grade=rise+length*lean
+    const n=h.vec(-d.x*lean,1,-d.z*lean).normalize()
+    const roll=.45*Math.cos(angle*3.1+base.y*2.34)
+    s.applyAxisAngle(d,roll);n.applyAxisAngle(d,roll)
+    const spine=h.step(base,d,length*.429,.429*grade+arch)
+    const id=b.point(spine,n,mat,.429,0,1.083,base,level,-.2)
+    for(let i=0;i<2*steps;i++){
+      const side=i<steps?-1:1,t=i<steps?i/steps:2-i/steps
+      const end=i===0||i===steps
+      const lift=end?0:Math.sin(pi*t)
+      const reach=width*(.544-.166*t)*lift**.643
+      const tooth=i%2?.119:-.071
+      const p=h.step(base,d,length*t,grade*t+arch*lift)
+        .addScaledVector(s,side*reach*(1+tooth))
+        .addScaledVector(n,-reach*(.311+tooth))
+      const face=n.clone().addScaledVector(d,(t-.5)*.51).addScaledVector(s,end?0:.543*side).normalize()
+      b.point(p,face,mat,t,end?0:side,.755+.23*t+.066*side,base,level,-.2)
     }
+    b.fan(id,2*steps,level)
   }
   b.attach(start,level,plan.attachment)
 }
@@ -518,9 +541,8 @@ function emitFlower(b,h,blossom,colors,compact){
 function emitGooseberryCluster(b,h,cluster,plan,compact){
   const stemMat=h.paint(0x879a45,0xa58a4d,.45,h.pod)
   const anchor=cluster.anchor,center=cluster.center,birth=cluster.birth
-  const path=[anchor,anchor.clone().lerp(center,.52),center]
   if(compact)b.thread(anchor,center,.00125,cluster.angle+pi*.5,stemMat,0,birth,.3,anchor,anchor)
-  else b.stalk(path,[.0026,.0019,.0013],stemMat,0,4,birth,anchor,anchor)
+  else b.stalk([anchor,center],[.0026,.0013],stemMat,0,4,birth,anchor,anchor)
   if(compact){
     emitBerry(b,h,center,.021,1.20,plan.podMat,0,birth,anchor,3)
     return
@@ -529,9 +551,8 @@ function emitGooseberryCluster(b,h,cluster,plan,compact){
     const p=berry.center
     const joint=anchor
     const stemEnd=p.clone().addScaledVector(cluster.down,-berry.radius*.68)
-    b.stalk([center,center.clone().lerp(stemEnd,.55),stemEnd],
-      [.00165,.00122,.00085],stemMat,0,3,birth,joint,joint)
-    emitBerry(b,h,p,berry.radius,berry.elongation,plan.podMat,0,birth,joint,8)
+    b.stalk([center,stemEnd],[.00165,.00085],stemMat,0,3,birth,joint,joint)
+    emitBerry(b,h,p,berry.radius,berry.elongation,plan.podMat,0,birth,joint,8,true)
     emitGooseberryStripes(b,h,berry,cluster,plan.skinMarks,compact)
     emitFruitTip(b,h,berry,cluster,plan.dry,compact)
   }
@@ -542,7 +563,7 @@ function emitBlueberryCluster(b,h,cluster,plan,compact){
   const base=cluster.center.clone().addScaledVector(cluster.axis,-.009)
   const birth=cluster.birth
   if(compact)b.thread(anchor,base,.00125,cluster.angle+pi*.5,stemMat,0,birth,.3,anchor,anchor)
-  else b.stalk([anchor,anchor.clone().lerp(base,.55),base],[.0025,.0018,.0012],
+  else b.stalk([anchor,base],[.0025,.0012],
     stemMat,0,4,birth,anchor,anchor)
   if(compact){
     emitBerry(b,h,cluster.center,.021,.93,plan.podMat,0,birth,anchor,3)
@@ -550,41 +571,65 @@ function emitBlueberryCluster(b,h,cluster,plan,compact){
   }
   for(let i=0;i<cluster.fruit.length;i++){
     const berry=cluster.fruit[i],p=berry.center
-    const midway=base.clone().lerp(p,.54)
-    b.stalk([base,midway,p],[.00155,.00116,.00082],stemMat,0,3,birth,anchor,anchor)
-    emitBerry(b,h,p,berry.radius,berry.elongation,plan.podMat,0,birth,anchor,7)
+    b.stalk([base,p],[.00155,.00082],stemMat,0,3,birth,anchor,anchor)
+    emitBerry(b,h,p,berry.radius,berry.elongation,plan.podMat,0,birth,anchor,7,true)
     emitBlueberryScar(b,h,berry,cluster,plan.skinMarks,compact)
   }
 }
 
+// A drupelet grows out of the solid berry. Its base sits inside the
+// receptacle, so the triangle budget can go to the exposed curved face.
+function drupelet(b,h,center,radial,axis,r,mat,level,birth,joint,phase,turn){
+  const n=radial.clone().addScaledVector(axis,phase*.345).normalize()
+  const u=h.vec().crossVectors(n,axis).normalize(),v=h.vec().crossVectors(n,u)
+  const sides=phase>0&&phase<.66?6:5
+  const rim=b.mark()
+  for(let j=0;j<2;j++){
+    const offset=j?.534:-.378
+    const radius=j?.913:.932
+    for(let i=0;i<sides;i++){
+      const a=i*tau/sides+turn+(j?.557:0)
+      const ray=u.clone().multiplyScalar(Math.cos(a)).addScaledVector(v,Math.sin(a))
+      const face=ray.clone().multiplyScalar(radius).addScaledVector(n,offset).normalize()
+      const p=center.clone().addScaledVector(ray,r*radius).addScaledVector(n,r*offset)
+      b.point(p,face,mat,j?.693:.31,Math.sin(a),j?.933:.438,joint,level,birth,center)
+    }
+  }
+  const cap=b.point(center.clone().addScaledVector(n,r),n,mat,.945,0,1.103,joint,level,birth,center)
+  for(let i=0;i<sides;i++){
+    const a=rim+i,c=rim+(i+1)%sides
+    b.triangle(a,c,a+sides,level)
+    b.triangle(c,c+sides,a+sides,level)
+    b.triangle(a+sides,c+sides,cap,level)
+  }
+}
+
 function emitRaspberryCluster(b,h,cluster,plan,compact){
-  const stemMat=h.paint(0x758946,0x9a8144,.39,h.pod),anchor=cluster.anchor
+  const stemMat=h.paint(0x758946,0x718342,.39,h.pod),anchor=cluster.anchor
   const axis=cluster.axis,center=cluster.center,birth=cluster.birth
   const start=center.clone().addScaledVector(axis,-.019*cluster.scale)
   if(compact)b.thread(anchor,center,.00145,cluster.angle+pi*.5,stemMat,0,birth,.28,anchor,anchor)
   else b.stalk([anchor,start,center.clone().addScaledVector(axis,-.004)],
-    [.0032,.0023,.0014],stemMat,0,4,birth,anchor,anchor)
-  emitBerry(b,h,center,compact?.021:.0142*cluster.scale,1.24,plan.podMat,0,birth,
+    [.00235,.00183,.00142],stemMat,0,4,birth,anchor,anchor)
+  emitBerry(b,h,center,compact?.021:.0153*cluster.scale,1.24,plan.podMat,0,birth,
     anchor,compact?3:6)
-  if(compact){
-    return
-  }
+  if(compact)return
   const radialA=h.direction(cluster.angle+.62)
   radialA.addScaledVector(axis,-radialA.dot(axis)).normalize()
   const radialB=h.vec().crossVectors(axis,radialA).normalize()
-  const rows=[{t:.184,count:6,r:.0101,tier:1},{t:.43,count:7,r:.0127,tier:2},
-    {t:.661,count:6,r:.0111,tier:1},{t:.876,count:4,r:.0065,tier:2}]
+  const rows=[{t:.184,count:6,r:.0107,tier:1},{t:.43,count:7,r:.0131,tier:2},
+    {t:.661,count:6,r:.0118,tier:1},{t:.876,count:4,r:.0065,tier:2}]
   let index=0
   for(const row of rows){
     for(let i=0;i<row.count;i++){
-      const angle=tau*(i+(row.t>.7?.22:0))/row.count+cluster.angle*.14
+      const angle=tau*(i+(row.t>.7?.24:row.t>.5?.026:row.t>.3?.49:.19))/row.count+cluster.angle*.14
       const radial=radialA.clone().multiplyScalar(Math.cos(angle))
         .addScaledVector(radialB,Math.sin(angle))
-      const p=start.clone().addScaledVector(axis,row.t*.037*cluster.scale)
+      const p=start.clone().addScaledVector(axis,(row.t+.023*Math.sin(index*7.9+cluster.angle))*.037*cluster.scale)
         .addScaledVector(radial,row.r*cluster.scale)
-      const radius=.00595*cluster.scale*(.91+.18*Math.sin(index*2.13+cluster.angle))
-      const tint=(index%4===0)?h.paint(0xa6c65a,0xd95269,.72,h.pod):plan.podMat
-      emitBerry(b,h,p,radius,.924,tint,row.tier,birth,anchor,3)
+      const radius=.00618*cluster.scale*(.994+.089*Math.sin(index*2.13+cluster.angle))
+      const tint=index%5===0?h.paint(0xb7c967,0xd83451,.391,h.pod):plan.podMat
+      drupelet(b,h,p,radial,axis,radius,tint,row.tier,birth,anchor,2*row.t-1,angle*.867)
       index++
     }
   }
@@ -599,6 +644,30 @@ function emitRaspberryCluster(b,h,cluster,plan,compact){
     b.point(q,axis,plan.skinMarks,.3,0,.75,anchor,1,birth,anchor)
   }
   b.fan(inner,5,1)
+
+  // The small green collar belongs to the picked berry, so it shares the
+  // same organ, birth clock and attachment as every drupelet.
+  const calyx=h.paint(0x657d33,0x63833c,.48,h.pod),calyxStart=b.mark()
+  for(let i=0;i<5;i++){
+    const a=cluster.angle+pi/5+i*tau/5
+    const radial=radialA.clone().multiplyScalar(Math.cos(a))
+      .addScaledVector(radialB,Math.sin(a))
+    const side=h.vec().crossVectors(axis,radial).normalize()
+    const base=start.clone().addScaledVector(radial,.0018*cluster.scale)
+    const outer=base.clone().addScaledVector(radial,.0134*cluster.scale)
+      .addScaledVector(axis,-.0048*cluster.scale)
+    const middle=base.clone().addScaledVector(radial,.0065*cluster.scale).addScaledVector(axis,-.0012*cluster.scale)
+    const left=middle.clone().addScaledVector(side,-.0033*cluster.scale)
+    const right=middle.clone().addScaledVector(side,.0033*cluster.scale)
+    const normal=radial.clone().addScaledVector(axis,.42).normalize()
+    const k=b.point(base,normal,calyx,.94,0,.92,anchor,1,birth,anchor)
+    b.point(left,normal,calyx,.86,-1,.88,anchor,1,birth,anchor)
+    b.point(outer,normal,calyx,.74,0,1.02,anchor,1,birth,anchor)
+    b.point(right,normal,calyx,.86,1,.88,anchor,1,birth,anchor)
+    b.triangle(k,k+1,k+2,1)
+    b.triangle(k,k+2,k+3,1)
+  }
+  b.attach(calyxStart,1,anchor)
 }
 
 function emitCluster(b,h,cluster,plan,compact){
@@ -637,7 +706,7 @@ export function berryBushShape(name,b,rng,h,variant=0,compact=false){
     const mat=plan.greens[leafPlan.paletteIndex]
     if(compact)emitCompactKiteCluster(b,h,leafPlan,mat)
     else if(leafPlan.kind==='fan')emitFanLeaf(b,h,leafPlan,mat,false)
-    else if(leafPlan.kind==='compound')emitCompoundLeaf(b,h,leafPlan,mat,compact)
+    else if(leafPlan.kind==='compound')emitCompoundLeaf(b,h,leafPlan,mat)
     else emitSimpleBlade(b,h,leafPlan,mat,false)
   }
   for(const cluster of plan.clusters)emitCluster(b,h,cluster,plan,compact)

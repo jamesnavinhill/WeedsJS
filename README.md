@@ -27,15 +27,17 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 ### Harvest
 
 <p align="center">
-  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables"><img src="docs/media/summer-tomatoes.webp" width="49%" alt="A truss of tomatoes ripening above a bed of bell peppers"></a>
-  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=fruitGarden"><img src="docs/media/strawberries.webp" width="49%" alt="Low strawberries with toothed leaves and runners"></a>
-  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed"><img src="docs/media/root-vegetables.webp" width="49%" alt="A cutaway reveals orange carrots and red beetroot below the crowns"></a>
-  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables&amp;view=greens"><img src="docs/media/cabbages.webp" width="49%" alt="A pale green cabbage head among the outer leaves"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables"><img src="docs/media/summer-tomatoes.webp" width="32%" alt="A truss of tomatoes ripening above a bed of bell peppers"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=fruitGarden"><img src="docs/media/strawberries.webp" width="32%" alt="Low strawberries with toothed leaves and runners"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=fruitGarden&amp;view=figs"><img src="docs/media/figs.webp" width="32%" alt="Two green-necked purple figs hanging from a branch"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&amp;view=taproots"><img src="docs/media/root-vegetables.webp" width="32%" alt="A cutaway reveals orange carrots and red beetroot below the crowns"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables&amp;view=greens"><img src="docs/media/cabbages.webp" width="32%" alt="A pale green cabbage head among the outer leaves"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables&amp;view=climbing"><img src="docs/media/climbing-crops.webp" width="32%" alt="Bean pods and striped cucumbers climbing adjacent poles"></a>
 </p>
 
 Pick one plant in the [vegetable garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables) or [fruit garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=fruitGarden). Tap it again to restore it. **Harvest** takes the whole crop. Watch the fruit return with **Regrow**. Cut a cabbage and its outer leaves stay in place. In the [root bed](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed), lift a beet or follow a stolon to a [potato](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&view=tubers).
 
-The three beds share a [planting plan and harvest API](docs/API.md#harvest). Use `getBedPlan` to place the same rows in another renderer. Underground meshes and their skin map are opt-in. The lab cuts away the soil so you can inspect them.
+The three beds share a [planting plan and harvest API](docs/API.md#harvest). Use `getBedPlan` to place the same rows in another renderer. A single [surface map](docs/API.md#garden-surface-maps) packs leaf veins and fruit skin detail. Underground meshes and their skin map are opt-in. The lab cuts away the soil so you can inspect them.
 
 ### Primeval woodland
 
@@ -148,7 +150,7 @@ Open any scene below. Drag to look around, walk with **WASD** and use **Tune** t
 
 Compare [Wild Meadow, Painterly and Lawn](https://maxliebscher.github.io/WeedsJS/?grass&light=noon) in the same wind. Switch clumping off to see how patches form. [Mow a strip](https://maxliebscher.github.io/WeedsJS/?strip&look=0&view=far&tune=growth) and press **Regrow** to watch the cut recover. In a game, pass a moving contact point to bend the grass underfoot.
 
-Earlier loops · [Fields and vineyards](https://raw.githubusercontent.com/maxliebscher/WeedsJS/538864c34746df720b21ff773b566e55bbe3af21/docs/media/field-loop.gif) · [Wild plants](https://raw.githubusercontent.com/maxliebscher/WeedsJS/5c34b7bf8db015abe195578842bc20dd0d61504c/docs/media/field-loop.gif) · [Seasons and ponds](https://raw.githubusercontent.com/maxliebscher/WeedsJS/d40ddaefdb1b8bb441c15f69464d3d7b088149a0/docs/media/field-loop.gif) · [Formal gardens](https://raw.githubusercontent.com/maxliebscher/WeedsJS/6abe8ba78da4c17e71bfe03779187a2cdeae89f4/docs/media/field-loop.gif) · [Primeval woodland](https://raw.githubusercontent.com/maxliebscher/WeedsJS/704aac7d9fa04771bf28b0c0fba6de7f88a00934/docs/media/field-loop.gif)
+Earlier loops · [Fields and vineyards](https://raw.githubusercontent.com/maxliebscher/WeedsJS/538864c34746df720b21ff773b566e55bbe3af21/docs/media/field-loop.gif) · [Wild plants](https://raw.githubusercontent.com/maxliebscher/WeedsJS/5c34b7bf8db015abe195578842bc20dd0d61504c/docs/media/field-loop.gif) · [Seasons and ponds](https://raw.githubusercontent.com/maxliebscher/WeedsJS/d40ddaefdb1b8bb441c15f69464d3d7b088149a0/docs/media/field-loop.gif) · [Formal gardens](https://raw.githubusercontent.com/maxliebscher/WeedsJS/6abe8ba78da4c17e71bfe03779187a2cdeae89f4/docs/media/field-loop.gif) · [Primeval woodland](https://raw.githubusercontent.com/maxliebscher/WeedsJS/704aac7d9fa04771bf28b0c0fba6de7f88a00934/docs/media/field-loop.gif) · [First harvest](https://raw.githubusercontent.com/maxliebscher/WeedsJS/24f3136e7ec26aeda6a10430afa7da042ab62f37/docs/media/field-loop.gif)
 
 ## Quick start
 

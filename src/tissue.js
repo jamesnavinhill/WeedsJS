@@ -1,5 +1,5 @@
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter} from 'three/webgpu'
-import {dot,frontFacing,smoothstep,texture,vec2,vec3,vec4} from 'three/tsl'
+import {dot,frontFacing,fwidth,max,smoothstep,texture,vec2,vec3,vec4} from 'three/tsl'
 import {centroid} from './foliage.js'
 import {floretPixels} from './sunflower.js'
 import {padPixels} from './aquatics.js'
@@ -8,7 +8,9 @@ import {strapPixels} from './harts-tongue.js'
 import {gardenLeafPixels} from './cabbage.js'
 
 import {storagePixels} from './storage.js'
+import {producePixels} from './produce.js'
 
+const produce={name:'Orchard leaf and cuticle',pixels:producePixels,users:0}
 const storage={name:'Root skin',pixels:storagePixels,users:0}
 const florets={name:'Sunflower florets, veins and rays',pixels:floretPixels,users:0}
 const gardenLeaf={name:'Vegetable leaf relief',pixels:gardenLeafPixels,users:0}
@@ -44,9 +46,37 @@ export function gardenLeafTint(name,detail){
   return lines.mul(veins).add(detail.g.sub(.5).mul(heart?1.943:1.02)).add(detail.a.mul(.154))
 }
 
+// Both the instanced plants and the standalone specimen use the same
+// finish. A large texture footprint turns glints into a broad highlight.
+export function produceFinish(name,detail,uv,blade,skin){
+  const rind=name==='pumpkin'||name==='cucumber',berry=name==='gooseberry'||name==='blueberry'
+  const wax=detail.a.sub(.5),streak=detail.b.sub(.5)
+  const footprint=fwidth(uv)
+  const sharp=smoothstep(.011,.096,max(footprint.x,footprint.y)).oneMinus()
+  const veins=name==='strawberry'||name==='fig'?vec3(1.352,.98,.464):vec3(.641,.49,.204)
+  const leaf=veins.mul(detail.r).add(detail.g.sub(.5).mul(1.411))
+  const bloom=rind?vec3(.93,.775,.368):berry?vec3(.632,.747,.849):
+    name==='fig'?vec3(.978,.38,.54):vec3(.403,.549,.306)
+  const fleck=rind?1.235:berry?.911:.658
+  const tone=bloom.mul(streak).add(wax.mul(fleck))
+  const color=leaf.mul(blade).add(tone.mul(skin)).add(1)
+  const finish=skin.mul(sharp)
+  const polish=streak.mul(.32).add(wax.mul(-.87)).mul(finish)
+  return {color,polish,finish}
+}
+
+export function attachProduce(material,organ,name){
+  const detail=surfaceMap(material,organ,produce)
+  const coord=centroid(vec4(organ.z.mul(.5).add(.5),organ.y,
+    organ.x.equal(1).select(1,0),organ.x.equal(4).select(1,0)))
+  const result=produceFinish(name,detail,coord.xy,coord.z,coord.w)
+  material.colorNode=material.colorNode.mul(result.color)
+  return result
+}
+
 export function storageTint(detail,kind){
-  const tap=detail.r.mul(-.481)
-  const eye=detail.b.mul(-.74).add(detail.a.mul(.211))
+  const tap=detail.r.mul(-.564)
+  const eye=detail.b.mul(-.764).add(detail.a.mul(.259))
   return detail.g.sub(.5).mul(.86).add(kind.greaterThan(10.5).select(eye,tap))
 }
 

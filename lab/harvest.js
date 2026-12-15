@@ -1,20 +1,22 @@
 import * as T from 'three/webgpu'
 import {createBiome,biomeProfiles,plantCatalog,random} from 'weedsjs'
 
-// Portrait framing keeps off-centre clusters clear of the controls.
-const view=(label,eye,target,lens,portraitLens,shift=0)=>({label,eye,target,lens,portraitLens,shift})
+// Portrait shift uses frame width. On wide screens, rightExtent marks
+// the rightmost fruit measured from the centre in units of frame height.
+const view=(label,eye,target,lens,portraitLens,shift=0,rightExtent=0)=>
+  ({label,eye,target,lens,portraitLens,shift,rightExtent})
 const vegetables={
-  summer:view('Tomatoes & peppers',[-1.32,.827,1.42],[-.355,.538,.097],32,54,0.31),
-  climbing:view('Climbing vines',[.259,1.24,.023],[.052,1.039,-1.25],38,78,0.022),
-  squash:view('Pumpkins',[1.162,.705,3.012],[.782,.144,1.246],34,63,-0.044),
-  greens:view('Cabbages',[-1.113,.639,2.34],[-1.563,.142,1.193],31,48,-0.043),
+  summer:view('Tomatoes & peppers',[-.675,.712,1.21],[-.208,.605,.277],30,54,.164,.531),
+  climbing:view('Climbing vines',[.641,1.34,.039],[.16,1.184,-1.13],45,82,.024,.513),
+  squash:view('Pumpkins',[1.361,.767,2.911],[.722,.182,1.379],32,66,0,.605),
+  greens:view('Cabbages',[-1.146,.709,2.039],[-1.535,.181,1.222],33,51,0),
   overhead:view('Whole bed',[.72,6.45,3.54],[0,.25,0],39)
 }
 const fruitGarden={
-  patch:view('Strawberry patch',[-.607,.192,1.969],[-.376,.068,1.437],32,54,-0.061),
-  berries:view('Berry bushes',[.276,.931,1.452],[-.109,.777,.382],36,52,0.353),
-  canes:view('Raspberries',[1.303,1.247,-.058],[1.324,.968,-.763],33,42,-0.266),
-  figs:view('Figs',[-1.167,1.194,-.428],[-1.301,1.058,-1.116],32,42,-0.081),
+  patch:view('Strawberry patch',[-.505,.254,1.874],[-.373,.117,1.453],31.5,60,.014,.39),
+  berries:view('Berry bushes',[.058,.855,1.206],[.044,.836,.377],34.8,68,.22),
+  canes:view('Raspberries',[1.168,1.062,-.336],[1.273,1.009,-.771],31,49,-.16),
+  figs:view('Figs',[-1.733,1.083,-.879],[-1.339,1.03,-1.133],32.9,54,.012,.416),
   overhead:view('Whole bed',[.31,6.73,3.89],[0,.39,0],39)
 }
 const rootBed={
@@ -26,9 +28,9 @@ const rootBed={
 }
 export const harvestSites={
   vegetables:{title:'Vegetable garden',species:['tomato','bellPepper','bean','cucumber','cabbage','pumpkin'],
-    views:vegetables,...vegetables.summer,range:14,shadow:3.34,age:.79,seed:52},
+    views:vegetables,...vegetables.summer,range:14,shadow:3.34,age:.835,seed:52},
   fruitGarden:{title:'Fruit garden',species:['strawberry','raspberry','gooseberry','blueberry','fig'],
-    views:fruitGarden,...fruitGarden.patch,range:13,shadow:3.21,age:.815,seed:327},
+    views:fruitGarden,...fruitGarden.patch,range:13,shadow:3.21,age:.909,seed:327},
   rootBed:{title:'Root vegetables',species:['carrot','beetroot','potato','beet'],
     views:rootBed,...rootBed.cross,range:10.4,shadow:2.31,age:.734,seed:151}
 }
@@ -39,21 +41,42 @@ const tau=2*Math.PI
 // One wrapping patch supplies both the albedo grain and the subtle relief.
 // Work in linear light and let mipmaps remove grain under foreshortening.
 function loam(){
-  const n=256,rng=random(2684),data=new Uint8Array(n*n*4)
-  const noise=Float32Array.from({length:n*n},()=>rng()-.5)
+  const n=384,rng=random(2684),data=new Uint8Array(n*n*4)
+  const noise=Float32Array.from({length:4096},()=>rng()-.5)
   function sample(x,y){
     const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j
-    const a=noise[(i&255)+256*(j&255)],b=noise[((i+1)&255)+256*(j&255)]
-    const c=noise[(i&255)+256*((j+1)&255)],d=noise[((i+1)&255)+256*((j+1)&255)]
+    const a=noise[(i&63)+64*(j&63)],b=noise[((i+1)&63)+64*(j&63)]
+    const c=noise[(i&63)+64*((j+1)&63)],d=noise[((i+1)&63)+64*((j+1)&63)]
     return lerp(lerp(a,b,u),lerp(c,d,u),v)
+  }
+  // Aggregate sizes taper from broken lumps to fine grit. The rim is
+  // part of the same height field as the albedo, with a thin dry crest.
+  const relief=new Float32Array(n*n)
+  for(const [count,size] of [[552,13.2],[3275,4.91],[7120,1.9]]){
+    for(let i=0;i<count;i++){
+      const x=rng()*n,y=rng()*n,r=size*(.34+.66*rng()**2)
+      const length=r*(.45+.56*rng()),a=rng()*tau,c=Math.cos(a),s=Math.sin(a)
+      const power=(.107+.181*rng())*(size<3?.69:1)
+      const reach=r*1.25
+      for(let j=Math.max(0,Math.floor(y-reach));j<=Math.min(y+reach,n-1);j++){
+        for(let k=Math.max(0,Math.floor(x-reach));k<=Math.min(x+reach,n-1);k++){
+          const dx=k-x,dy=j-y,u=(c*dx+s*dy)/r,v=(c*dy-s*dx)/length
+          const d=u*u+v*v+.44*sample(k*.21,j*.21)+.117*u*v
+          if(d>1.17)continue
+          const h=power*(.921-.921*smoothstep(d,.09,1)-.37*smoothstep(d,.53,.98)+.37*smoothstep(d,1,1.17))
+          relief[k+n*j]+=h
+        }
+      }
+    }
   }
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     const k=4*(i+n*j)
-    const broad=sample(i/32,j/32)+.86*sample(i/16,j/16)
-    const clod=sample(i/7,j/6)*.65+sample(i/3,j/3)*.51+sample(i/2,j/2)*.34
-    const crumb=sample(i,j)
-    const v=Math.max(.098,Math.min(1,.603+.26*broad+.49*clod+.39*crumb))
-    data[k]=v*255;data[k+1]=v*(246-crumb*17);data[k+2]=v*(223-crumb*28);data[k+3]=255
+    const broad=sample(i/61,j/61)+.765*sample(i/26,j/26)
+    const grain=sample(i/6,j/6)*.423+sample(i/3,j/3)*.51+sample(i/2,j/2)*.34
+    const ridge=relief[k/4],v=Math.min(1,Math.max(.063,
+      .49+.246*broad+.301*grain+.254*sample(i,j)+.964*ridge))
+    data[k]=v*255;data[k+1]=Math.min(255,v*(235-grain*24+32*ridge))
+    data[k+2]=Math.min(255,v*(213-grain*31+54*ridge));data[k+3]=255
   }
   const map=new T.DataTexture(data,n,n)
   map.wrapS=map.wrapT=T.MirroredRepeatWrapping
@@ -65,12 +88,12 @@ function loam(){
 // The vertical face curves back under a thin lip of soil. Its top ring
 // shares the last vertices of the surface, just in front of the crowns.
 function earth(plan,ground,cut){
-  const n=cut?158:105,m=cut?56:60,face=cut?34:0,depth=plan.rowSpacing
+  const n=cut?186:105,m=cut?56:60,face=cut?36:0,depth=plan.rowSpacing
   const p=[],uv=[],colors=[],index=[]
   const color=new T.Color(),mulch=new T.Color(0x80563b),dry=new T.Color(0xbc925f)
-  const turf=new T.Color(0x718341),sub=new T.Color(0x693e2b)
+  const turf=new T.Color(0x5d7237),sub=new T.Color(0x734834)
   const span=plan.length*.5
-  const last=depth-.032
+  const last=depth-.022
   const shade=[]
   for(const [name,list] of Object.entries(plan.roots)){
     const radius=Math.min(.616,plantCatalog[name].height*.332+.056)
@@ -85,6 +108,13 @@ function earth(plan,ground,cut){
       const w=.63*Math.sin(x*11.18-z*5.61)+.37*Math.sin(x*16.89+z*9.39)
       const rough=.01*Math.sin(32.83*x+13.57*z)*Math.cos(29.13*z-31.71*x)
       let y=ground(x,z)
+      // Expose an irregular lip of topsoil without moving the crowns.
+      if(cut){
+        const edgeRough=.0062*Math.sin(61.72*x)+.0041*Math.sin(132.9*x+1.66)
+        const lip=smoothstep(j,m-2,m)
+        y+=edgeRough*lip
+        z+=lip*(.012*w+.65*edgeRough)
+      }
       if(j<=m){
         const edge=Math.max(Math.abs(x)-span,Math.abs(z)-depth-.23)
         const crest=Math.cos(tau*z/depth)*.5+.5
@@ -95,15 +125,20 @@ function earth(plan,ground,cut){
         }
         color.copy(dry).lerp(mulch,.14+.86*crest)
           .lerp(turf,smoothstep(edge+w*.151,.10,.53))
-          .multiplyScalar((1+w*.146+rough*16)*(.86-.132*crest)*(1-shadow*.59))
+          .multiplyScalar((1+w*.089+rough*8)*(.894-.076*crest)*(1-shadow*.603))
       }else{
         const grain=Math.cos(x*16.57+t*32.43)*Math.sin(38.91*x-t*14.43)
         const layers=.45+.28*Math.sin(t*84+x*3.4+w*2.7)+.27*Math.cos(t*217-x*4)
         y-=t*(.804+.021*w)+Math.max(0,t-.65)**2*4.6
-        z-=smoothstep(t,0,.116)*(.176+.021*w+.012*grain)+t*.07
+        // Tuck the back of the cut just behind the roots. A shallower
+        // pocket keeps the vegetable and its soft cast shadow together.
+        const bowl=.061+.022*w+.009*grain+.029*Math.cos(21.3*x+6.46*t)
+        const shelf=smoothstep(t,0,.059)
+        z-=shelf*bowl+t*.119
         z+=Math.max(0,t-.704)**2*218
-        color.copy(mulch).lerp(sub,.47+.41*layers).lerp(dry,smoothstep(t+w*.048,.237,.614)*.54)
-          .multiplyScalar((.687+.224*grain+.133*w)*(1-.957*smoothstep(t,.214,.702)))
+        const seam=.53+.47*smoothstep(t+.015*w,.04,.16)
+        color.copy(mulch).lerp(sub,.51+.42*layers).lerp(dry,smoothstep(t+w*.048,.237,.614)*.57)
+          .multiplyScalar(seam*(.855+.219*grain+.123*w)*(1-.945*smoothstep(t,.243,.709)))
       }
       p.push(x,y,z);uv.push(x*1.63,(j>m?last+t*1.04+Math.max(0,t-.704)**2*218:z)*1.63)
       colors.push(color.r,color.g,color.b)
@@ -143,7 +178,7 @@ function earth(plan,ground,cut){
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geo.setIndex(index);geo.computeVertexNormals()
   const map=loam()
-  const surface=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.0038,vertexColors:true,
+  const surface=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.00226,vertexColors:true,
     side:T.DoubleSide,roughness:.976})
   const mesh=new T.Mesh(geo,surface)
   mesh.receiveShadow=true
@@ -178,8 +213,9 @@ export function buildHarvest(biome,options={}){
   function ground(x,z){
     const edge=Math.max(Math.abs(x)-half,Math.abs(z)-d-.21)
     const bed=1-smoothstep(edge,.05,.51)
-    const ridge=biome==='vegetables'&&z>.66&&x>0?.994:.5+.5*Math.cos(tau*z/d)
-    return -.087+(.037+.067*ridge)*bed+.013*Math.cos(4.29*x+2.01*z)+
+    const runner=biome==='fruitGarden'&&z>.76
+    const ridge=runner||biome==='vegetables'&&z>.66&&x>0?.994:.5+.5*Math.cos(tau*z/d)
+    return -.087+(.037+.067*ridge)*bed+(runner?.004:.013)*Math.cos(4.29*x+2.01*z)+
       .004*Math.sin(16.13*x-6.89*z)+(.53+.29*Math.sin(x*1.54+z*.37))*smoothstep(edge,.5,4)
   }
   const world=createBiome({biome,seed,quality,maturity:age,season,growth,fruit,

@@ -137,9 +137,10 @@ export const maps=(u,wind,patch,push,wet,stress,ripe)=>centroid(vec4(
 // The host supplies lights, shadows, fog and output transforms. Broad, filtered
 // highlights keep thin backlit leaves legible while the camera is moving.
 class LeafLighting extends T.LightingModel {
-  constructor(optics){
+  constructor(optics,finish){
     super()
     this.optics=optics
+    this.cuticle=finish
   }
   direct({lightDirection,lightColor,reflectedLight}){
     const {x:thin,y:exposure,z:cover,w:wet}=this.optics
@@ -157,7 +158,13 @@ class LeafLighting extends T.LightingModel {
     const film=wet.mul(float(1).sub(cover))
     const spec=mix(g8,g16.mul(g16),film).mul(film.mul(.32).add(.009))
       .mul(edge.mul(edge).mul(1.25).add(.54)).mul(nl.saturate())
-    reflectedLight.directSpecular.addAssign(incoming.mul(spec))
+    // Waxy cuticles have a tighter highlight within the broad sky
+    // reflection. Thin leaves keep their original response.
+    if(this.cuticle){
+      const g32=g16.mul(g16),g64=g32.mul(g32)
+      const glint=g64.mul(g64).mul(this.cuticle).mul(film).mul(.458).mul(nl.saturate())
+      reflectedLight.directSpecular.addAssign(incoming.mul(spec.add(glint)))
+    }else reflectedLight.directSpecular.addAssign(incoming.mul(spec))
     reflectedLight.directDiffuse.addAssign(diffuseColor.rgb.mul(incoming).mul(through.add(wrap)).mul(float(1).sub(film.mul(.055))))
   }
   indirect({context}){
@@ -179,18 +186,20 @@ class LeafLighting extends T.LightingModel {
 export class LeafMaterial extends T.MeshStandardNodeMaterial {
   static get type(){return 'FieldLeafMaterial'}
   setupVariants(){roughness.assign(float(.91).sub(this.opticsNode.w.mul(.54)))}
-  setupLightingModel(){return new LeafLighting(this.opticsNode)}
+  setupLightingModel(){return new LeafLighting(this.opticsNode,this.cuticleNode)}
   setupLighting(builder){
     const lit=super.setupLighting(builder)
     const mode=this.fieldNode.a
     const diagnostic=mode.greaterThan(2.5).select(normalView.mul(.5).add(.5),this.fieldNode.rgb)
     return mode.greaterThan(.5).select(diagnostic,lit)
   }
-  surface(thin,exposure,cover,wet){
+  surface(thin,exposure,cover,wet,skin){
     const optics=centroid(vec4(thin,exposure,cover,wet))
     const variation=fwidth(normalView)
     const aa=float(1).div(dot(variation,variation).mul(4).add(1))
-    this.opticsNode=vec4(optics.xyz,optics.w.mul(aa))
+    const film=skin?optics.w.mul(skin.polish.add(1)).saturate():optics.w
+    if(skin)this.cuticleNode=skin.finish
+    this.opticsNode=vec4(optics.xyz,film.mul(aa))
   }
 }
 

@@ -9,7 +9,7 @@ import {
 import {cellSeed,finite,positive,unit,fieldState,gustNode,centroid,pigment,maps,LeafMaterial,groundDetail,releaseGroundDetail} from './foliage.js'
 import {plantShape,cropProfiles,understoryProfiles} from './plants.js'
 import {tallGrassProfiles} from './stems.js'
-import {attachSunflowerDetail,attachLeafDetail,attachGardenLeaf,attachStorageDetail,attachPadDetail,attachPalmateDetail,attachStrapDetail} from './tissue.js'
+import {attachSunflowerDetail,attachLeafDetail,attachProduce,attachGardenLeaf,attachStorageDetail,attachPadDetail,attachPalmateDetail,attachStrapDetail} from './tissue.js'
 import {wildPlantProfiles} from './species.js'
 export {cropProfiles,tallGrassProfiles,understoryProfiles,wildPlantProfiles}
 
@@ -25,6 +25,7 @@ const rootGap={maize:.115,wheat:.017,barley:.019,rapeseed:.054,sunflower:.238,
 
 function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,standAt,band,underground,fixedDistance){
   const pick=profile.harvest==='pick',head=profile.harvest==='head'
+  const nightshade=name==='tomato'||name==='bellPepper'
   const maize=name==='maize',rape=name==='rapeseed',flowers=name==='wildflowers'
   const wild=Object.hasOwn(wildPlantProfiles,name)
   const understory=wild||Object.hasOwn(understoryProfiles,name)
@@ -147,6 +148,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const forest=profile.habitat==='primeval'
   const axial=forest||wild&&!!profile.harvest
   let pos=axial?mix(hinge.xyz,mix(anchor,form,level),emerge):mix(anchor,mix(hinge.xyz,form,emerge),level)
+  if(underground&&!axial)pos=kind.greaterThan(9.5).select(mix(hinge.xyz,mix(anchor,form,level),emerge),pos)
   let motion=level
   if(standAt){
     // Gently narrow both layers around their attachments. Stagger the
@@ -233,7 +235,10 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const ripen=smoothstep(maize?.61:leafy?.74:blooming||wild?.71:reeds?.54:hay?.28:.22,maize?1.12:leafy?1.19:blooming||wild||reeds?1.02:.86,age.add(low.mul(.11)))
     .mul(smoothstep(.12,.82,stage))
   let amber=mix(wild&&profile.harvest?ripen.mul(.26):ripen,1,max(drying.saturate(),u.autumn.mul(profile.evergreen?.44:1)))
-  if(pick)amber=kind.equal(4).select(smoothstep(.514,.826,ripenAt),amber)
+  if(pick){
+    const flush=nightshade?ripenAt.add(t.sub(.43).mul(.102)):ripenAt
+    amber=kind.equal(4).select(smoothstep(.514,.826,flush),amber)
+  }
   if(head)amber=kind.equal(2).select(smoothstep(.25,.85,age),amber)
   if(underground)amber=kind.greaterThan(9.5).select(smoothstep(.23,.82,age),amber)
   // Upper leaves get sky light. A spike rising through its neighbors also
@@ -250,7 +255,13 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const ear=maize?kind.greaterThan(5.5).select(float(1).sub(smoothstep(.93,3.8,screen).mul(.89)),0):float(0)
   const occ=mix(openingSky,.88,ear).mul(smoothstep(.055,.91,vigor).mul(.61).add(.56)).mul(float(1).sub(push.mul(.42)))
   const variation=individual.mul(.15).add(1).mul(float(1).sub(whisker.mul(.12)))
-  let tint=mix(green.rgb,ripe,amber).mul(mix(vec3(.83,.94,1.18),vec3(1),mix(crown,1,mass)))
+  let tint=mix(green.rgb,ripe,amber)
+  if(nightshade||name==='pumpkin'){
+    // A warm flush between green and red keeps ripening skins golden.
+    const transition=amber.mul(amber.oneMinus()).mul(max(0,ripe.r.sub(green.r)))
+    tint=tint.add((nightshade?vec3(2.694,.277,-.024):vec3(1.48,.614,-.061)).mul(transition).mul(kind.equal(4).select(1,0)))
+  }
+  tint=tint.mul(mix(vec3(.83,.94,1.18),vec3(1),mix(crown,1,mass)))
   if(rape){
     // Reflected flower color on upper pedicels softens the transition
     // between yellow petals and the green structure immediately below.
@@ -297,7 +308,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const access=exposed?exposed.select(sunAccess.mul(.51).add(.49),sunAccess):sunAccess
   const occlusion=exposed?exposed.select(occ.mul(.52).add(.431),occ):occ
   if(underground){
-    const skin=mix(green.rgb,ripe,amber).mul(mix(2.94,1.98,mass))
+    const skin=mix(green.rgb,ripe,amber).mul(mix(2.63,1.92,mass))
     tint=kind.greaterThan(9.5).select(skin,tint)
   }
   const albedo=tint.mul(occlusion).mul(variation).mul(float(1).sub(wet.mul(.30)))
@@ -311,8 +322,10 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   }
   m.colorNode=centroid(albedo).mul(detailColor.mul(filter).mul(uv.z).add(1))
   if(sunflower)attachSunflowerDetail(m,organ,age,stage)
-  if(profile.pads&&name!=='pondweed')attachPadDetail(m,organ)
-  else if(['tomato','bellPepper','beetroot','cabbage'].includes(name))attachGardenLeaf(m,organ,name)
+  let skin
+  if(pick)skin=attachProduce(m,organ,name)
+  else if(profile.pads&&name!=='pondweed')attachPadDetail(m,organ)
+  else if(name==='beetroot'||name==='cabbage')attachGardenLeaf(m,organ,name)
   else if(name==='hartsTongue')attachStrapDetail(m,organ)
   else if(name==='butterbur')attachPalmateDetail(m,organ)
   else if(understory||leafy||ivory||blue)attachLeafDetail(m,organ)
@@ -327,7 +340,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
     name==='bramble'?kind.equal(4).select(wet.mul(.4).add(.56),wet):wet
   const light=underground?kind.greaterThan(9.5).select(.998,access):access
   const finish=underground?kind.greaterThan(9.5).select(wet.mul(.52).add(.156),film):film
-  m.surface(thin,mix(light,.86,ear),far.mul(.36),finish.mul(float(1).sub(far.mul(.68))))
+  m.surface(thin,mix(light,.86,ear),far.mul(.36),finish.mul(float(1).sub(far.mul(.68))),skin)
   m.fieldNode=maps(u,gust.mul(wind),vigor,push,wet,stress,age)
   return m
 }
@@ -518,7 +531,8 @@ function createStand(species,profile,options){
     active.set('placed',fixed)
   }else pageSize=T.MathUtils.clamp(2**Math.ceil(Math.log2(area*3)),128,2048)
   function setRange(geometry,batch){
-    geometry.setDrawRange(0,batch.level===3&&!macro?batch.template.ranges[2]:batch.range)
+    const start=batch.level>=2?batch.template.nearOffset:0
+    geometry.setDrawRange(start,batch.level===3&&!macro?batch.template.ranges[2]:batch.range)
   }
   function showMacro(){
     // Before the earliest husk can open, omit the microgeometry entirely.

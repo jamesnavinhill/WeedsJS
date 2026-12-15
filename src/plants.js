@@ -87,7 +87,7 @@ export function orientFaces(index,p,n){
   }
 }
 
-// Each detail range is a prefix of one indexed mesh.
+// Each detail range is a contiguous slice of one indexed mesh.
 // Extra organs grow from their attachment points as the camera approaches.
 export function plantBuilder(species){
   const hasBranches=cropProfiles[species]?.branched||species==='rapeseed'||species==='wildflowers'||Object.hasOwn(understoryProfiles,species)||
@@ -113,6 +113,8 @@ export function plantBuilder(species){
     return positions.length/3-1
   }
   function triangle(a,b,c,level){indices[level].push(a,b,c)}
+  let coarse
+  function coarseTriangle(a,b,c){(coarse??=[]).push(a,b,c)}
   function fan(k,n,level){
     for(let i=0;i<n;i++)indices[level].push(k,k+1+i,k+1+(i+1)%n)
   }
@@ -221,13 +223,18 @@ export function plantBuilder(species){
       attributes[name]=new T.InterleavedBufferAttribute(data,size,offset)
       offset+=size
     }
+    // A round fruit can share its vertices with a simpler closed hull.
+    // Mid/far include that hull before the common indices. Near starts
+    // just past it and includes the fine surface after the common part.
+    const nearOffset=coarse?.length??0
     let count=0
-    const ranges=indices.map(a=>count+=a.length)
+    const ranges=indices.map((a,i)=>(count+=a.length)+(i<2?nearOffset:0))
+    const bands=coarse?[coarse,...indices]:indices
     if(Object.hasOwn(wildPlantProfiles,species)||Object.hasOwn(climberProfiles,species)||Object.hasOwn(hedgeProfiles,species)){
-      for(const range of indices)orientFaces(range,positions,normals)
+      for(const range of bands)orientFaces(range,positions,normals)
     }
     const Index=data.count>65535?T.Uint32BufferAttribute:T.Uint16BufferAttribute
-    return {attributes,index:new Index(indices.flat(),1),ranges}
+    return {attributes,index:new Index(bands.flat(),1),ranges,nearOffset}
   }
   // A rounded shoulder, raised central keel and a shaded pocket where the
   // next paired bract overlaps. Keep the pointed top, soften the flanks.
@@ -272,7 +279,7 @@ export function plantBuilder(species){
       anchors[i*3]=p.x;anchors[i*3+1]=p.y;anchors[i*3+2]=p.z
     }
   }
-  return {point,strip,fan,triangle,stalk,blade,thread,petal,heart,scale,finish,mark,attach}
+  return {point,strip,fan,triangle,coarseTriangle,stalk,blade,thread,petal,heart,scale,finish,mark,attach}
 }
 
 function cereal(b,barley,rng){

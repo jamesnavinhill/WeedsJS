@@ -7,13 +7,14 @@ const golden=2.39996323
 // A folded lamina and broad teeth. In the middle distance its margin
 // straightens onto the same edges, leaving the central rib and the tip.
 function blade(b,h,base,a,span,width,rise,roll,mat,clock,compact,smooth=false,level=0){
-  const d=h.direction(a),s=h.across(d),bow=span*(smooth?.184:.226)
-  const n=compact?2:smooth?7:4
+  const d=h.direction(a),s=h.across(d),bow=span*(smooth?.238:.205)
+  const n=compact?2:smooth?(span>.089?8:4):level===1?4:5
   let last
   for(let i=0;i<=n;i++){
-    const t=i/n,w=width*(.021+.979*Math.sin(pi*t)**.78)*(1.128-.29*t)
-    const p=h.step(base,d,t*span,rise*t+bow*4*t*(1-t),roll*span*.086*t*t)
-    const tangent=h.step(h.vec(),d,span,rise+4*bow*(1-2*t),roll*span*.172*t).normalize()
+    const t=i/n,bulge=smooth?1.151-.29*t:1.188-.34*t
+    const w=width*(.021+.979*Math.sin(pi*t)**(smooth?.817:.678))*bulge
+    const p=h.step(base,d,t*span,rise*t+bow*4*t*(1-t),roll*span*.153*t*t)
+    const tangent=h.step(h.vec(),d,span,rise+4*bow*(1-2*t),roll*span*.306*t).normalize()
     const axis=s.clone().addScaledVector(tangent,-s.dot(tangent)).normalize()
     axis.applyAxisAngle(tangent,roll*(.44+.56*t))
     const up=h.vec().crossVectors(axis,tangent).normalize()
@@ -21,7 +22,7 @@ function blade(b,h,base,a,span,width,rise,roll,mat,clock,compact,smooth=false,le
     if(compact){
       if(i===1){
         const id=b.point(base,normal,mat,0,0,.74,base,0,clock)
-        const tip=h.step(base,d,span,rise,roll*span*.086)
+        const tip=h.step(base,d,span,rise,roll*span*.153)
         b.point(tip,normal,mat,1,0,1.08,base,0,clock)
         for(const sign of [-1,1]){
           const q=p.clone().addScaledVector(axis,sign*w*1.388).addScaledVector(up,-.28*w)
@@ -32,42 +33,49 @@ function blade(b,h,base,a,span,width,rise,roll,mat,clock,compact,smooth=false,le
       }
       continue
     }
-    const core=b.point(p,normal,mat,t,0,.81+.32*t,base,level,clock)
-    const edges=[]
+    const core=b.point(p,normal,mat,t,0,.84+.33*t,base,level,clock)
+    const edges=[],edgeIds=[],wide=smooth&&span>.089&&!level
     for(const sign of [-1,1]){
-      const arm=w*(1+sign*Math.sin(a+t*7)*.107)
-      const q=p.clone().addScaledVector(axis,sign*arm).addScaledVector(up,-.32*arm)
-      const face=normal.clone().addScaledVector(axis,sign*.46).normalize()
-      const k=b.point(q,face,mat,t,sign,.68+.31*t,base,level,clock)
-      edges.push(q)
+      const phase=a+sign*1.46,wave=Math.sin(phase+t*10.86)
+      const fullness=smooth?.042:.126
+      const arm=w*(1+sign*Math.sin(a+t*7)*.107+fullness*wave)
+      const turn=(smooth?.21:.255)+wave*(smooth?.039:.083)
+      const q=p.clone().addScaledVector(axis,sign*arm).addScaledVector(up,-turn*arm)
+        .addScaledVector(tangent,arm*wave*.079)
+      const face=normal.clone().addScaledVector(axis,sign*(turn+.317)).addScaledVector(tangent,-.101*wave).normalize()
+      const m=wide?p.clone().addScaledVector(axis,sign*.537*arm).addScaledVector(up,-turn*.183*arm):null
+      const mid=wide?b.point(m,normal.clone().lerp(face,.33).normalize(),mat,t,.537*sign,.751+.34*t,
+        base,2,clock,p.clone().lerp(q,.537)):core
+      const k=b.point(q,face,mat,t,sign,.673+.27*t+.068*wave,base,level,clock)
+      edges.push(q);edgeIds.push(k)
       if(!last)continue
-      const prev=last.core+(sign<0?1:2)
-      b.triangle(last.core,prev,k,level)
-      b.triangle(last.core,k,core,level)
+      const prev=last.edgeIds[sign<0?0:1]
+      if(wide){
+        b.coarseTriangle(last.core,prev,k)
+        b.coarseTriangle(last.core,k,core)
+        b.triangle(last.core,prev-1,k,2)
+        b.triangle(prev-1,prev,k,2)
+        b.triangle(last.core,k,mid,2)
+        b.triangle(last.core,mid,core,2)
+      }else{
+        b.triangle(last.core,prev,k,level)
+        b.triangle(last.core,k,core,level)
+      }
       if(smooth)continue
-      const foot=last.edges[sign<0?0:1],seat=foot.clone().lerp(q,.53)
-      const reach=width*(i===1?.37:i===n?.23:.32)
-      const tooth=seat.clone().addScaledVector(axis,reach*sign).addScaledVector(tangent,.42*reach)
-      const tier=Math.max(level,i===1||i===n?2:1)
-      const id=b.point(tooth,face,mat,t-.49/n,sign,.8+.22*t,base,tier,clock,seat)
+      const foot=last.edges[sign<0?0:1],seat=foot.clone().lerp(q,.58)
+      const reach=width*(i===1?.203:i===n?.155:.243)*(.82+.34*wave)
+      const tooth=seat.clone().addScaledVector(axis,reach*sign).addScaledVector(tangent,.972*reach)
+      const tier=level||i===1||i===n?2:1
+      const id=b.point(tooth,face,mat,t-.42/n,sign,.8+.22*t,base,tier,clock,seat)
       b.triangle(prev,id,k,tier)
-      if(tier===1&&!level){
-        const root=foot.clone().lerp(tooth,.37)
-        const extra=root.clone().addScaledVector(axis,sign*.74*reach).addScaledVector(tangent,.17*reach)
-        const j=b.point(extra,face,mat,t-.72/n,sign,.95,base,2,clock,root)
+      if(tier===1&&!level&&i%2){
+        const heel=foot.clone().lerp(tooth,.359)
+        const extra=heel.clone().addScaledVector(axis,sign*.615*reach).addScaledVector(tangent,.294*reach)
+        const j=b.point(extra,face,mat,t-.71/n,sign,.95,base,2,clock,heel)
         b.triangle(prev,j,id,2)
       }
     }
-    if(smooth&&last&&i<n&&span>.075){
-      // A low folded ridge catches a highlight down the waxy blade.
-      const k=b.point(p.clone().addScaledVector(up,span*.008),up,mat,t,0,1.56,base,2,clock,p)
-      for(const sign of [-1,1]){
-        const edge=p.clone().addScaledVector(axis,sign*span*.012)
-        const j=b.point(edge,up,mat,t,sign*.057,1.22,base,2,clock,p)
-        b.triangle(last.core,k,j,2)
-      }
-    }
-    last={core,edges}
+    last={core,edges,edgeIds}
   }
 }
 
@@ -79,7 +87,7 @@ function leaf(b,h,base,a,length,lean,stem,green,phase,compact,pepper,clock,level
     const start=h.step(base,d,.032,.01)
     if(!compact)b.stalk([base,start],[.0023,.00152],stem,level)
     blade(b,h,compact?base:start,a,length+(compact?.032:0),length*.319,
-      lean,Math.sin(phase)*.71,green,clock,compact,true,level)
+      lean-.104*length,Math.sin(phase)*.83,green,clock,compact,true,level)
     return
   }
   const bend=length*.177
@@ -117,33 +125,66 @@ function leaf(b,h,base,a,length,lean,stem,green,phase,compact,pepper,clock,level
   b.attach(first,level,base)
 }
 
-// Keep the top and bottom dimples even on a plump fruit. The four raised
-// quarters of a bell pepper continue around its blunt, uneven base.
+// The broad shoulder of a ripe tomato folds into its stem socket.
+// Bell peppers have four raised quarters and a recessed blossom end.
+const round=[[-.032,.294],[.036,.645],[.149,.858],[.307,.986],[.468,1.036],
+  [.634,.997],[.775,.888],[.931,.618],[1.008,.245]]
+const bell=[[-.056,.464],[.008,.812],[.162,.983],[.345,1.012],[.684,.953],
+  [.863,.875],[.997,.706],[1.038,.488],[1.011,.218]]
+const distant=[[.232,.936],[.696,.932]]
+
 function hanging(b,h,node,d,mat,calyx,phase,r,birth,compact,pepper,stretch){
-  const down=h.vec(d.x*.164,-1,d.z*.164).normalize()
-  const profile=compact?[[.24,.91],[.69,.92]]:
-    pepper?[[-.066,.53],[.022,.88],[.245,1],[.566,.943],[.851,.859],[1.046,.617],[1.022,.306]]:
-    [[-.042,.412],[.062,.799],[.284,1],[.554,1.025],[.79,.891],[.991,.416]]
+  const down=h.vec(d.x*.154,-1,d.z*.154).addScaledVector(h.across(d),.076*Math.sin(phase)).normalize()
+  const profile=compact?distant:pepper?bell:round
   const deep=r*stretch
-  fruitHull(b,h,node,down,deep,profile.map(([t,w])=>[t,w*r]),compact?6:pepper?16:12,mat,birth,phase,
-    {lobes:pepper?4:6,ribs:pepper?.129:.037,flute:pepper?.135:.013,rough:.023,bend:r*.061})
+  const tilt=.54+.35*Math.cos(phase*7.357),warmth=.44+.39*Math.sin(phase*5.61+1.6)
+  // The shoulder stays green longer than the sun-facing cheek. Carry
+  // both swatches in the vertex colours for hosts without a skin shader.
+  const skin=profile.map(([t,w])=>{
+    const cap=Math.max(0,1-t*3.1)**2
+    const fresh=mat.a.clone(),ripe=mat.b.clone()
+    fresh.r*=.76+.45*t-.23*cap
+    fresh.g*=1.07-.247*cap
+    ripe.r*=.925+.11*warmth-.47*cap
+    ripe.g*=.64+warmth*.53
+    ripe.b*=.61+.56*t
+    ripe.g+=cap*(pepper?.049:.044)+tilt*(pepper?.01:.031)*(1-t)**2
+    return [t,w*r,{...mat,a:fresh,b:ripe}]
+  })
+  fruitHull(b,h,node,down,deep,skin,compact?6:pepper?20:18,mat,birth,phase,
+    {refine:!compact,lobes:pepper?4:5,ribs:pepper?.12:.042,flute:pepper?.116:.012,rough:.017,bend:r*.096*Math.cos(phase)})
   if(compact)return
   const {ray}=planeFrame(h,down)
-  const count=pepper?6:7
+  const count=pepper?5:6,up=down.clone().negate()
+  // Fold each calyx along the rib and curl its slender tip back.
+  // Sepals and skin use the very same hinge during setting and picking.
   for(let i=0;i<count;i++){
-    const radial=ray(tau*i/count+phase),side=h.vec().crossVectors(radial,down)
-    const span=r*(pepper?.73:1.04)*(1+.16*Math.sin(7.7*i+phase))
-    const mid=node.clone().addScaledVector(radial,span*.49).addScaledVector(down,(pepper?-.142:-.157)*deep)
-    const tip=node.clone().addScaledVector(radial,span).addScaledVector(down,pepper?-.064*deep:-.092*deep+.284*r*Math.sin(i+phase))
-    const face=down.clone().negate().addScaledVector(radial,.32).normalize()
+    const a=phase+tau*(i+.079*Math.cos(i*2.35+phase))/count
+    const radial=ray(a),side=h.vec().crossVectors(radial,down)
+    const span=r*(pepper?.625:1.04)*(1+.158*Math.cos(7.7*i+phase))
+    const roll=.45*Math.sin(i*1.78+phase)
+    const arch=r*(pepper?.273:.246+.111*roll)
     const tier=i%2
-    const id=b.point(node,face,calyx,0,0,.68,node,tier,birth)
-    for(const s of [-1,1]){
-      const p=mid.clone().addScaledVector(side,s*r*(pepper?.293:.18))
-      b.point(p,face,calyx,.55,s,.92,node,tier,birth)
+    const start=b.point(node,up,calyx,0,0,.61,node,tier,birth)
+    for(const t of [.34,.687]){
+      const p=node.clone().addScaledVector(radial,span*t)
+        .addScaledVector(side,roll*.125*span*t*t)
+        .addScaledVector(up,arch*(1.55*t-.97*t*t))
+      const face=up.clone().addScaledVector(radial,t*.82).normalize()
+      const width=r*(pepper?.247:.168)*(t<.5?1:.59)
+      for(const sign of [-1,1]){
+        const v=p.clone().addScaledVector(side,width*sign).addScaledVector(up,roll*width*sign)
+        const n=face.clone().addScaledVector(side,sign*.285-roll).normalize()
+        b.point(v,n,calyx,t,sign,.687+.51*t+.133*sign*roll,node,tier,birth)
+      }
     }
-    b.point(tip,face,calyx,1,0,1.16,node,tier,birth)
-    b.triangle(id,id+1,id+2,tier);b.triangle(id+1,id+2,id+3,tier)
+    const curl=pepper?.022:.116+.252*Math.sin(phase*3.71+i*4.92)
+    const tip=node.clone().addScaledVector(radial,span).addScaledVector(side,.206*roll*span)
+      .addScaledVector(up,curl*r)
+    const edge=b.point(tip,up.clone().addScaledVector(radial,.32-curl).normalize(),calyx,1,0,1.137,node,tier,birth)
+    b.triangle(start,start+1,start+2,tier)
+    b.strip(start+3,2,tier)
+    b.triangle(edge-2,edge-1,edge,tier)
   }
 }
 
@@ -151,25 +192,42 @@ function truss(b,h,base,a,phase,variant,scale,materials,compact,pepper,high){
   const {stem,calyx,fruit,bloom,pollen}=materials
   const d=h.direction(a),s=h.across(d)
   const count=pepper?1:high?3:4
-  const arm=pepper?.12:.137,gap=variant===1?.06:.067
-  const neck=h.step(base,d,arm*scale,.041*scale,.014*scale)
-  const nodes=[base,neck]
+  const arm=pepper?.115:.134,gap=variant===1?.061:.071
+  const neck=h.step(base,d,arm*scale,.04*scale,.014*scale)
+  const nodes=[neck]
   for(let i=1;i<count;i++){
-    nodes.push(h.step(neck,d,i*gap*scale,-.012*i*i*scale,.014*Math.sin(phase+2*i)))
+    const sag=(.004*i+.0103*i*i)*(.925+.176*Math.cos(phase+i*.411))
+    nodes.push(h.step(neck,d,i*gap*scale,-sag*scale,
+      (.007*i*Math.cos(phase)+.0018*i*i*Math.sin(phase))*scale))
   }
-  b.stalk(nodes,nodes.map((_,i)=>(i?.0034:.0047)*scale),stem)
+  const along=[base]
+  if(!compact){
+    along.push(h.step(base,d,.245*arm*scale,.021*scale,-.012*scale))
+    along.push(h.step(base,d,.635*arm*scale,.039*scale,-.004*scale))
+  }
+  along.push(...nodes)
+  b.stalk(along,along.map((_,i)=>(.0053-.00306*i/(along.length-1))*scale),stem,0,compact?3:4)
   for(let i=0;i<count;i++){
-    const q=phase+1.977*i,p=nodes[i+1],sign=i%2?-1:1
-    const bend=(pepper?.012:.049)*scale*sign
-    const elbow=p.clone().addScaledVector(s,bend*.67).addScaledVector(d,.019*scale)
-    elbow.y+=scale*.014
-    const joint=p.clone().addScaledVector(s,bend).addScaledVector(d,.031*scale)
-    joint.y-=scale*(pepper?.029:.034+.011*Math.cos(q))
+    const q=phase+1.977*i,p=nodes[i],sign=i%2?-1:1
+    const bend=(pepper?.026:.048)*scale*sign*(1+.133*Math.cos(q))
+    const joint=p.clone().addScaledVector(s,bend).addScaledVector(d,scale*(.031+.009*Math.sin(q*2.3)))
+    joint.y-=scale*(pepper?.031:.034+.011*Math.cos(q))
     if(compact)b.stalk([p,joint],[.0042,.0027],stem)
-    else b.stalk([p,elbow,joint],[.0031,.0032,.0046],stem,0,3)
-    const birth=.172+Math.min(.394,(pepper?.386:.255)*base.y+.034*i+.061*(.5+.5*Math.sin(phase+2.41*i)))
-    const radius=scale*(pepper?.051:variant===1?.038:.0475)*(1+.071*Math.sin(q*7)-.051*i)
-    const stretch=pepper?1.99+.226*Math.cos(q):variant===1?2.36:variant===2?1.48:1.72
+    else{
+      // The pedicel rises from its fork and turns down under the load.
+      const bendAt=t=>{
+        const turn=.5*t+t*t*(2-1.5*t)
+        const v=p.clone().lerp(joint,turn)
+        v.y=p.y+(joint.y-p.y)*t*t+Math.sin(pi*t)*(.0146+.0047*Math.sin(q))*scale
+        return v.addScaledVector(s,bend*.175*Math.sin(pi*t))
+      }
+      const k=scale*(pepper?1.39:1)
+      b.stalk([p,bendAt(.28),bendAt(.55),bendAt(.704),bendAt(.864),joint],
+        [.0034,.00277,.00328,.00304,.00298,.0052].map(w=>k*w),stem,0,4)
+    }
+    const birth=.176+Math.min(.505,(pepper?.449:.292)*base.y+.056*i+.068*(.5+.5*Math.sin(phase+2.41*i)))
+    const radius=scale*(pepper?.055:variant===1?.039:.047)*(1+.068*Math.sin(q*7)-.061*i)
+    const stretch=pepper?2.08+.261*Math.cos(q):variant===1?2.36:variant===2?1.56:1.777
     hanging(b,h,joint,d,fruit,calyx,q,radius,birth,compact,pepper,stretch)
     const n=d.clone().multiplyScalar(.78).addScaledVector(s,.38*sign)
     n.y=-.63;n.normalize()
@@ -180,11 +238,11 @@ function truss(b,h,base,a,phase,variant,scale,materials,compact,pepper,high){
 export function nightshadeShape(name,b,rng,h,variant,compact){
   const pepper=name==='bellPepper'
   const {paint,leaf:kind,pod,flower}=h
-  const greens=(pepper?[0x286030,0x3f822e,0x579f37,0x75aa35]:[0x306636,0x458139,0x649633,0x88aa3e])
+  const greens=(pepper?[0x286030,0x3f822e,0x579f37,0x75aa35]:[0x255936,0x37743b,0x709b3f,0x94b638])
     .map((hex,i)=>paint(hex,[0x947b39,0xada14b,0xc3ac4c,0xc2b05d][i],.71,kind))
-  const red=(pepper?[0xe7360c,0xffbb1d,0xf4620e]:[0xed2d14,0xe93114,0xf44612])[variant]
+  const red=(pepper?[0xe7360c,0xffbb1d,0xf4620e]:[0xe62a15,0xd92818,0xed3a12])[variant]
   const stem=paint(pepper?0x4f8136:0x779741,0x948744,.31)
-  const mat={stem,calyx:paint(0x539132,0x59822d,.21,pod),
+  const mat={stem,calyx:paint(0x427b30,0x53792e,.21,pod),
     fruit:paint(pepper?0x559337:0x9db736,red,.125,pod),
     bloom:paint(pepper?0xfff9cd:0xffcb13,0xe4ab47,.66,flower),
     pollen:paint(pepper?0xe3ac38:0xf08a13,0xd78e29,.47,flower)}
@@ -211,7 +269,13 @@ export function nightshadeShape(name,b,rng,h,variant,compact){
       const t=i/n
       nodes.push(h.step(collar,d,run*t*(1.71-.71*t),len*t,Math.sin(i*1.04+phase)*t*.044))
     }
-    b.stalk(nodes,nodes.map((p,i)=>(j?.0084:.0101)*(1-.765*i/n)),stem,0,compact?3:5)
+    const shoot=[collar]
+    for(let i=1;i<=n;i++){
+      const bend=nodes[i-1].clone().lerp(nodes[i],.51)
+      if(!compact)shoot.push(bend.addScaledVector(h.across(d),.0042*Math.cos(i+phase)))
+      shoot.push(nodes[i])
+    }
+    b.stalk(shoot,shoot.map((p,i)=>(j?.0084:.0101)*(1-.765*i/(shoot.length-1))),stem,0,compact?3:5)
     for(let i=1;i<=n;i++){
       const t=i/n,angle=a+golden*i+phase*.14+.25*(rng()-.5)
       const reach=(pepper?.193:.239)*(.923+.24*rng())*(1-.229*t**3)

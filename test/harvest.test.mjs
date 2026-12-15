@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {PerspectiveCamera} from 'three'
+import {PerspectiveCamera,Vector3} from 'three'
 import {createBiome,createCrop,biomeProfiles} from 'weedsjs'
 import {plantCatalog,getPlantData,getPlantMap,getPlantTemplate,getStandData,getBedPlan} from 'weedsjs/geometry'
 
@@ -42,6 +42,84 @@ test('each fruit keeps its birth clock across all distances and vanishes on harv
     const budget=getPlantTemplate(s,{lod:'stand'}).count/3
     assert.ok(budget<=880,s+' stand '+budget)
     assert.ok(ripe.index.length/3<17000,s+' close budget')
+  }
+})
+
+// The two draw ranges overlap on the common geometry. Measure the fine
+// faces at their fully collapsed anchors, just before the range changes.
+function foldedArea(template,start,end){
+  const {hinge,anchor,position}=template.attributes
+  function read(v,offset){
+    const i=template.index.getX(offset)
+    return v.fromBufferAttribute(hinge.getW(i)===2?anchor:position,i)
+  }
+  const a=new Vector3(),b=new Vector3(),c=new Vector3()
+  let area=0
+  for(let i=start;i<end;i+=3){
+    read(a,i);read(b,i+1);read(c,i+2)
+    area+=b.sub(a).cross(c.sub(a)).length()*.5
+  }
+  return area
+}
+
+test('fine surfaces replace their coarse hull and fold onto it before the draw switches',()=>{
+  for(const species of ['tomato','bellPepper','bean','cucumber','blueberry','gooseberry','fig','strawberry',...lift]){
+    const options={seed:713,underground:lift.includes(species)}
+    const near=getPlantTemplate(species,{...options,lod:'near'})
+    const mid=getPlantTemplate(species,{...options,lod:'mid'})
+    const far=getPlantTemplate(species,{...options,lod:'far'})
+    assert.ok(near.start>0&&near.start%3===0,species)
+    assert.equal(near.start+near.count,near.index.count)
+    assert.equal(mid.start,0)
+    assert.equal(far.start,0)
+    assert.ok(near.start<far.count&&far.count<=mid.count&&mid.count<near.count)
+    const active=near.index.array.subarray(near.start)
+    assert.equal(new Set(active).size,near.attributes.position.count)
+    for(const i of mid.index.array.subarray(0,mid.count))assert.ok(mid.attributes.hinge.getW(i)<2)
+    const coarse=foldedArea(near,0,near.start)
+    const fine=foldedArea(near,mid.count,near.index.count)
+    assert.ok(coarse>0&&Math.abs(fine/coarse-1)<.00001,species+' folded area')
+    const plot=createCrop({...options,species,roots:[{x:0,z:0,variant:0}]})
+    plot.update(eye(.93),0)
+    const {geometry}=plot.group.children.find(m=>m.visible)
+    assert.deepEqual(geometry.drawRange,{start:near.start,count:near.count},species)
+    plot.dispose()
+  }
+})
+
+test('fruit skins and leaves share one deterministic, independently owned map',()=>{
+  for(const species of pick)assert.equal(getPlantData(species,{lod:'stand'}).material.map,'produce',species)
+  const a=getPlantMap('produce'),b=getPlantMap('produce')
+  assert.deepEqual(a.channels,['leaf veins','leaf relief','fruit streaks','cuticle pores'])
+  assert.notEqual(a.data,b.data)
+  assert.deepEqual(a.data,b.data)
+  assert.equal(a.data.length,a.width*a.height*4)
+  for(let c=0;c<4;c++){
+    const values=new Set()
+    for(let i=c;i<a.data.length;i+=4)values.add(a.data[i])
+    assert.ok(values.size>32,a.channels[c])
+  }
+})
+
+test('late flowers share their attachment and climbing crops clear the soil',()=>{
+  for(const species of ['strawberry','bean','cucumber']){
+    const late=getPlantData(species,{maturity:.82,growth:1})
+    assert.ok(late.attributes.organ.includes(3),species+' flowers')
+    assert.ok(late.attributes.organ.includes(4),species+' fruit')
+    for(const lod of ['near','stand'])for(const variant of [0,1,2]){
+      const raw=getPlantTemplate(species,{lod,variant,seed:327})
+      const {organ,hinge,position}=raw.attributes
+      const flowers=new Map()
+      for(let i=0;i<organ.count;i++){
+        const part=organ.getX(i)
+        if(part===4||part===1)assert.ok(position.getY(i)>-.004,species+' above grade')
+        if(part!==3)continue
+        const birth=organ.getW(i)
+        const center=[hinge.getX(i),hinge.getY(i),hinge.getZ(i)]
+        if(flowers.has(birth))assert.deepEqual(center,flowers.get(birth))
+        flowers.set(birth,center)
+      }
+    }
   }
 })
 

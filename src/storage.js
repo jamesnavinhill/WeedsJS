@@ -8,25 +8,31 @@ const pi=Math.PI,turn=pi*2,golden=2.39996323
 export function storagePixels(){
   const width=160,rng=random(2057),data=new Uint8Array(width*width*4)
   const sat=v=>Math.min(1,Math.max(0,v))
-  const dots=Array.from({length:21},()=>[rng(),.08+rng()*.848,.6+.68*rng()])
+  const dots=Array.from({length:19},()=>[rng(),.08+rng()*.843,.716+.917*rng()])
+  const mud=Float32Array.from({length:256},()=>rng()-.5)
+  function mote(u,t){
+    const i=Math.floor(u),j=Math.floor(t),x=u-i,y=t-j
+    const a=16*(j&15),b=16*((j+1)&15),k=i&15,l=(i+1)&15
+    return (mud[a+k]*(1-x)+mud[a+l]*x)*(1-y)+(mud[b+k]*(1-x)+mud[b+l]*x)*y
+  }
   for(let j=0;j<width;j++)for(let i=0;i<width;i++){
     const u=i/width,t=j/width
-    const stripe=t*28+Math.sin(7.7*u+31*t)*.207+Math.cos(14*u-17*t)*.128
+    const stripe=t*28+Math.sin(7.7*u+31*t)*.207+Math.cos(14*u-17*t)*.128+.13*mote(9*u,4*t)
     const d=stripe-Math.floor(stripe)
-    const ring=sat(1-Math.abs(d-.23)*11)**2*sat(.89*Math.sin(stripe*1.94+u*5)+.39)
+    const ring=sat(1-Math.abs(d-.23)*7.2)**2*sat(.83*Math.sin(stripe*1.94+u*6)+.41)
     const grain=rng()-.5
-    const fleck=.47*Math.sin(u*58+t*121)+.35*Math.cos(u*113-t*68)+.17*grain
+    const fleck=.627*mote(u*9,t*8)+.424*mote(u*23,t*38)+.263*mote(u*57,t*74)
     let dark=0,rim=0
     for(const [x,y,r] of dots){
-      const k=((u-x)**2*1390+(t-y)**2*2970)/(r*r)
+      const k=((u-x)**2*978+(t-y-.005*Math.cos((u-x)*75))**2*2310)/(r*r)
       if(k<1.6){
-        dark=Math.max(dark,sat(1-k*2.7)**2)
+        dark=Math.max(dark,sat(1-k*1.41)**1.68)
         rim=Math.max(rim,sat(1-Math.abs(k-.67)*2.12)*(.86+3.1*(t-y)))
       }
     }
     const offset=(i+j*width)*4
     data[offset]=255*sat(ring)
-    data[offset+1]=255*sat(.5+grain*.298+fleck*.156)
+    data[offset+1]=255*sat(.5+grain*.264+fleck*.548-.046*Math.max(0,1.9*t-1))
     data[offset+2]=255*dark
     data[offset+3]=255*rim
   }
@@ -42,50 +48,69 @@ export function storageShape(name,b,rng,h,variant,compact){
   const scale=.907+.15*rng()
   const phase=rng()*turn
   if(name==='potato'){
-    const stem=h.paint(0xf0dda8,0xc3975d,.17,root)
+    const stem=h.paint(0xe4cc9b,0xb27f44,.17,root)
     const upper=h.vec(.004,-.043,0),hub=h.vec(-.011,-.102,.009)
-    b.stalk([origin,upper,hub],[.012,.013,.006],stem,0,4,-.2,origin)
+    b.stalk([origin,upper,hub],[.012,.013,.006],stem,0,5,-.2,origin)
     const count=5+variant
     for(let i=0;i<count;i++){
       const a=i*golden+phase,d=h.direction(a)
       const start=i%2?hub:upper
-      const length=(.092+.015*rng())*scale
-      const radius=length*(.31+.087*rng())
+      const length=(.087+.021*rng())*scale*(i===count-1?.691:i===0?1.071:.868+.192*Math.sin(i+phase)**2)
+      const radius=length*(.337+.094*rng())
       const axis=h.vec(d.x,-.4-.54*rng(),d.z).normalize()
       const end=h.step(origin,d,(i%2?.103:.079)*scale,-.092-.102*(i/count)-.021*rng(),.012*Math.sin(phase+i))
-      const q=h.step(start,d,.036,-.018,.012)
-      b.stalk([start,q,end],[.0042,.0027,.0039],stem,0,3,-.2,origin)
-      const skin=h.paint(0xdfc68a,[0xd6a356,0xbb884a,0xe2b76d][i%3],.09,tuber)
-      const profile=[[.071,.63],[.21,.93],[.467,1],[.71,.964],[.898,.71],[.966,.428]]
-      fruitHull(b,h,end,axis,length,profile.map(([t,r])=>[t,r*radius]),9,skin,-.2,phase+i,
-        {joint:origin,ribs:.034,lobes:3,rough:.061,bend:.009*Math.cos(a)})
+      // Give stolons a shallow horizontal run before they turn down to
+      // meet the heel of each tuber. Short laterals start at real nodes.
+      const path=[start]
+      for(const t of [.22,.49,.763]){
+        const arch=Math.sin(pi*t),p=start.clone().lerp(end,t)
+        p.y+=arch*(.0072+.011*Math.sin(i+phase))
+        p.addScaledVector(h.across(d),arch*(.014*Math.cos(a)-.006))
+        path.push(p)
+      }
+      path.push(end)
+      b.stalk(path,[.0034,.00245,.00183,.00238,.00423],stem,0,4,-.2,origin)
+      const skin=h.paint(0xe3c992,[0xc99554,0xbd8147,0xddaf71][i%3],.09,tuber)
+      const profile=[[.035,.446],[.113,.763],[.235,.923],[.418,1.016],[.591,.997],
+        [.712,.971],[.841,.834],[.939,.602],[.987,.334]]
+      fruitHull(b,h,end,axis,length,profile.map(([t,r])=>[t,r*radius*(1+.067*Math.sin(t*7+a))]),14,skin,-.2,phase+i,
+        {refine:true,joint:origin,ribs:.041,lobes:3,rough:.061,bend:.014*Math.cos(a)})
+      const k=path[1+i%3]
+      const thread=[k,h.step(k,d,.007,-.021,.009),h.step(k,d,-.004,-.042,.016),h.step(k,d,.005,-.065,.024)]
+      b.stalk(thread,[.00119,.00089,.00052,.00021],hair,2,3,-.2,origin)
     }
   }else{
     const red=name==='beetroot',sugar=name==='beet'
-    const length=(red?.202:sugar?.352:.265)*scale
+    const length=(red?.212:sugar?.335:.264)*scale*(.979+.071*Math.sin(phase+2*variant))
     const radius=(red?.067:sugar?.088:.026)*(.94+.1*rng())
-    const profile=red?[[.04,.59],[.115,.87],[.23,1.01],[.374,.87],[.504,.516],[.594,.137],[.72,.056],[.94,.014]]:
-      sugar?[[.02,.58],[.09,.875],[.19,1],[.29,.89],[.45,.637],[.66,.35],[.82,.141],[.947,.033]]:
-      [[.014,.56],[.046,.92],[.124,1.04],[.278,.955],[.48,.836],[.679,.692],[.84,.522],[.914,.397],[.967,.096]]
+    const profile=red?[[.02,.437],[.069,.773],[.147,.96],[.239,1.018],[.354,.91],[.456,.675],[.559,.243],[.641,.073],[.799,.036],[.86,.014],[.95,.009]]:
+      sugar?[[.009,.357],[.038,.676],[.111,.932],[.195,1],[.285,.924],[.417,.698],[.558,.507],[.647,.349],[.743,.238],[.842,.134],[.94,.034]]:
+      [[.013,.557],[.044,.918],[.123,1.013],[.245,.944],[.421,.876],[.598,.709],[.739,.594],[.85,.464],[.906,.403],[.947,.288],[.972,.101]]
     const skin=red?h.paint(0x9b3044,0xaa1741,.094,root):sugar?h.paint(0xdac389,0xedc689,.104,root):
       h.paint(0xe8a13f,0xff721b,.138,root)
-    const bend=(rng()-.5)*.043
+    const bend=(rng()-.5)*(red?.044:.067)
     const top=red?h.vec(0,.037,0):sugar?h.vec(0,.03,0):origin
-    const tip=fruitHull(b,h,top,down,length,profile.map(([t,r])=>[t,radius*r]),compact?5:red||sugar?13:10,skin,-.2,phase,
-      {joint:origin,lobes:sugar?4:5,ribs:sugar?.067:.023,rough:.031,bend})
+    const stations=compact?profile.filter((_,i)=>i%2):profile
+    const tip=fruitHull(b,h,top,down,length,stations.map(([t,r])=>[t,radius*r]),compact?6:red||sugar?18:14,skin,-.2,phase,
+      {refine:!compact,joint:origin,lobes:sugar?4:5,ribs:sugar?.076:.034,rough:.05,bend})
     if(compact)return
     for(let i=0;i<6;i++){
-      const [t,w]=profile[2+i%5],d=h.direction(phase+i*golden)
+      const [t,w]=profile[2+(i*3)%7],d=h.direction(phase+i*golden)
       // The local X axis of the downward profile points towards -X.
       const seat=h.step(top,d,w*radius*.78,-length*t)
       seat.x-=bend*t*t
-      const neck=h.step(seat,d,.013+w*radius*.374,-.021,.003)
-      const mid=h.step(neck,d,.009,-.021,.005)
-      const end=h.step(mid,d,.009,-.017-.026*rng(),-.006)
-      b.stalk([seat,neck,mid,end],[.00167,.00094,.00061,.00027],hair,i%2?1:2,3,-.2,origin)
+      const amount=(red||sugar?1:.713)*(.74+.46*rng())
+      const neck=h.step(seat,d,.013*amount+w*radius*.374,-.016*amount,.004)
+      const mid=h.step(neck,d,.01,-.021*amount,.005)
+      const end=h.step(mid,d,.004,-.035*amount,-.006)
+      const fine=h.step(end,d,-.004,-.015*amount,.004)
+      b.stalk([seat,neck,mid,end,fine],[.00181,.00111,.00078,.00042,.00022],hair,i%2?1:2,3,-.2,origin)
+      const split=h.step(mid,d,.011,-.013,.012)
+      b.stalk([mid,split,h.step(split,d,.011,-.017,.006)],[.00066,.00038,.00019],hair,2,3,-.2,origin)
     }
-    const tail=h.step(tip,h.direction(phase),.006,-.022)
-    b.stalk([tip,tail],[.0016,.00026],skin,1,3,-.2,origin)
+    const end=h.direction(phase)
+    b.stalk([tip,h.step(tip,end,.004,-.012),h.step(tip,end,.006,-.025,-.005),
+      h.step(tip,end,.014,-.04,.002)],[.00158,.00097,.00051,.00018],skin,1,3,-.2,origin)
   }
   if(compact||name!=='potato')return
   for(let i=0;i<5;i++){

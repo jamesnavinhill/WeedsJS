@@ -115,29 +115,39 @@ export function fanLeaf(b,h,base,normal,radius,mat,level,phase,options={}){
 }
 
 // A small round or ovoid body, closed at both poles.
-export function berry(b,h,center,r,elongation,mat,level,birth,joint=center,sides=5){
+export function berry(b,h,center,r,elongation,mat,level,birth,joint=center,sides=5,roundCaps=false){
   const {vec,direction}=h,up=vec(0,1,0)
   const k=b.point(center.clone().addScaledVector(up,r*elongation),up,mat,1,0,1.16,joint,level,birth)
   b.point(center.clone().addScaledVector(up,-r*elongation),vec(0,-1,0),mat,0,0,.62,joint,level,birth)
   const rings=sides<7?2:sides<9?4:sides<12?6:9
+  // At a distance each end of a berry is a single fan. A second ring
+  // rolls out of that fan only in close views. Its edge anchors keep
+  // the fruit closed, even while the whole cluster is being picked.
+  if(roundCaps&&(rings!==4||level!==0))throw new Error('Invalid berry profile')
   for(let j=0;j<rings;j++){
-    const latitude=pi*((j+1)/(rings+1)-.5)
+    const cap=roundCaps&&(j===0||j===3)
+    const latitude=roundCaps?(j<2?-1:1)*(cap?.977:.393):pi*((j+1)/(rings+1)-.5)
     const t=Math.sin(latitude),w=Math.cos(latitude)
     for(let i=0;i<sides;i++){
       const a=turn*i/sides,d=direction(a)
       const p=center.clone().addScaledVector(d,r*w).addScaledVector(up,t*r*elongation)
       const normal=d.clone().multiplyScalar(w).addScaledVector(up,t/elongation).normalize()
-      b.point(p,normal,mat,.5+.48*t,Math.sin(a),.89+.21*t,joint,level,birth)
+      const anchor=cap?center.clone().addScaledVector(d,r*Math.cos(.393)*.5)
+        .addScaledVector(up,Math.sign(t)*r*elongation*(1+Math.sin(.393))*.5):joint
+      b.point(p,normal,mat,.5+.48*t,Math.sin(a),.89+.21*t,joint,cap?2:level,birth,anchor)
     }
     const start=k+2+j*sides
     for(let i=0;i<sides;i++){
       const a=start+i,c=start+(i+1)%sides
-      if(j===0)b.triangle(k+1,a,c,level)
+      const tier=roundCaps&&j!==2?2:level
+      if(j===0)b.triangle(k+1,a,c,tier)
       else{
-        b.triangle(a-sides,a,c-sides,level)
-        b.triangle(c-sides,a,c,level)
+        b.triangle(a-sides,a,c-sides,tier)
+        b.triangle(c-sides,a,c,tier)
       }
-      if(j===rings-1)b.triangle(k,c,a,level)
+      if(j===rings-1)b.triangle(k,c,a,tier)
+      if(roundCaps&&j===1)b.coarseTriangle(k+1,a,c)
+      if(roundCaps&&j===2)b.coarseTriangle(k,c,a)
     }
   }
 }
