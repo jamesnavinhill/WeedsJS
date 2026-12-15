@@ -61,7 +61,6 @@ function woodFern(b,rng,h,variant){
     for(let i=0;i<pairs;i++){
       const lo=nodes[i+1],hi=nodes[i+2],u=(i+.5)/pairs
       const span=1.24*width*(.47+.53*Math.sin(Math.min(1,u*3.1)*pi/2))*(1-.89*u**1.76)
-      const pitch=lo.p.distanceTo(hi.p)
       for(const sign of [-1,1]){
         const edge=sign===1?'right':'left'
         const skew=sign*.071
@@ -83,34 +82,63 @@ function woodFern(b,rng,h,variant){
         const r=b.point(top,far,mat,0,1,shade*.69,joint,level,-.2,root)
         const k=b.point(tip,face.clone().addScaledVector(axis,.23).normalize(),
           mat,1,0,shade*1.14,joint,level,-.2,root)
-        if(sign>0)b.triangle(l,k,r,level)
-        else b.triangle(l,r,k,level)
-        // Each tooth is stitched to a long edge of the distant triangle.
-        // On approach the margin unfolds from the attached basal corner.
-        for(const slope of [-1,1]){
-          const margin=slope<0?base:top,corner=slope<0?l:r
-          const tier=level===0&&slope<0?1:2
-          const anchor=level===tier?root:margin
-          const point=(s,spread)=>{
-            const q=margin.clone().lerp(tip,s).addScaledVector(tangent,pitch*slope*spread)
-              .addScaledVector(normal,.024*reach*Math.sin(pi*s))
-            const n=face.clone().addScaledVector(tangent,slope*(.13+spread))
-              .addScaledVector(axis,.51*(s-.5)).normalize()
-            return b.point(q,n,mat,s,slope*(1-.34*s),shade*(.78+.34*s),joint,tier,-.2,anchor)
+        // Bank each leaflet along its own midrib. Derive the pleat from
+        // the frond phase without consuming another random number.
+        const phase=a+sign*2.7+i*golden
+        const rise=reach*(.041+.029*Math.cos(phase))
+        const roll=.233*Math.sin(phase*1.41)
+        const lateral=top.clone().sub(base).multiplyScalar(.5)
+        const half=lateral.length()
+        lateral.normalize()
+        function wing(t,s,tier,anchor,light){
+          const twist=roll*(.37+t)+.14*Math.sin(t*7.7+phase)
+          const lip=s*half
+          const fold=rise*Math.sin(pi*t)+lip*twist-Math.abs(lip)*.24
+          const p=joint.clone().lerp(tip,t).addScaledVector(lateral,lip).addScaledVector(normal,fold)
+          const n=face.clone().addScaledVector(lateral,-twist+Math.sign(s)*.31)
+            .addScaledVector(axis,-pi*rise/reach*Math.cos(pi*t)+.18*t).normalize()
+          return b.point(p,n,mat,t,s,shade*light,joint,tier,-.2,anchor)
+        }
+
+        // At the near boundary a primary leaflet folds into its original
+        // triangle. Secondary fronds retain a raised rib in the mid tier.
+        // On the youngest fronds the whole leaflet folds into the crown.
+        if(!level)b.coarseTriangle(l,r,k)
+        const rib=wing(.429,0,level||2,level?root:joint,1.091)
+        b.triangle(l,r,rib,level||2)
+        for(const s of [-1,1]){
+          const corner=s<0?l:r,margin=s<0?base:top
+          const offset=.036*Math.cos(phase+s)
+          const width=1.07+.097*Math.sin(2*s+phase)
+          if(level===1){
+            const ridge=wing(.368+offset,s*width*.92,1,root,.965)
+            b.triangle(rib,corner,ridge,1)
+            b.triangle(rib,ridge,k,1)
+            const basal=wing(.19+offset,s*1.14,2,margin,.853)
+            const tooth=wing(.661+offset,s*.692,2,tip,1.113)
+            b.triangle(corner,ridge,basal,2)
+            b.triangle(ridge,k,tooth,2)
+            continue
           }
-          const tooth=(x,y,z)=>{
-            if(sign*slope<0)b.triangle(x,y,z,tier)
-            else b.triangle(x,z,y,tier)
+          const foot=level?root:margin
+          let last=corner
+          function point(t,w,light){
+            const j=wing(t+offset,s*w*width,2,foot,light)
+            b.triangle(rib,last,j,2)
+            last=j
           }
-          const valley=point(.386,.054),broad=point(.246,.242)
-          tooth(corner,valley,k)
-          tooth(corner,broad,valley)
-          if(!level&&slope>0&&u<.79){
-            const notch=point(.65,.053)
-            tooth(valley,notch,k)
-            tooth(valley,point(.55,.21),notch)
-            tooth(notch,point(.822,.129),k)
-          }else tooth(valley,point(.678,.189),k)
+          if(reach>.087){
+            point(.158,1.02,.873)
+            point(.247,.713,.784)
+          }
+          point(.368,.912,.963)
+          point(.493,.581,.847)
+          point(.617,.731,1.016)
+          if(!level&&reach>.115){
+            point(.72,.319,.92)
+            point(.813,.445,1.102)
+          }
+          b.triangle(rib,last,k,2)
         }
       }
     }
