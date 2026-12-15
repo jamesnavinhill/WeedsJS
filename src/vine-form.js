@@ -174,7 +174,7 @@ function template(){
   return {vertex,tube,strip,indices,geometry}
 }
 
-// A lobed, folded blade. The fan starts at the petiole sinus, leaving a
+// A lobed, folded blade. The lower edges meet at the petiole sinus, leaving a
 // genuine notch between the two rear lobes even when seen from below.
 const outlines=[
   [[.23,-.17],[.53,.015],[.57,.54],[.23,.65],[0,1]],
@@ -182,31 +182,80 @@ const outlines=[
   [[.09,-.13],[.23,-.17],[.37,-.13],[.52,.015],[.56,.16],[.32,.145],[.55,.29],[.62,.45],
    [.54,.62],[.40,.63],[.21,.48],[.27,.72],[.15,.84],[0,1]]
 ]
+// Lay out the five main veins in the same coordinates as vinePixels.
+// Between the veins each lobe owns its own fan, so the blade can bow
+// between its stem and tip. Keep the notch at the stem open.
+function leafPattern(outline,level){
+  const points=[],indices=[]
+  const point=(u,v)=>points.push([u,v])-1
+  const base=point(0,0),rib=level?point(0,.46):base,tip=point(0,1)
+  for(const side of [1,-1]){
+    const rear=level===2?point(side*.25,.01):base
+    const outer=level?point(side*.26,.29):base
+    const start=level===2?1:-1
+    const lower=level===2?5:3,upper=level===2?10:6
+    function face(a,b,c){
+      if(side===1)indices.push(a,b,c)
+      else indices.push(a,c,b)
+    }
+    let root=base,last
+    for(let i=0;i<outline.length;i++){
+      const [x,y]=outline[i]
+      // Put the small teeth on the outside of each lobe, away from
+      // the four deep cuts. Use the saved triangles for the ribs.
+      if(level===2&&i>0&&i!==lower&&i!==lower+1&&i!==upper&&i!==upper+1){
+        const [px,py]=outline[i-1]
+        const tooth=point(side*(x+px)*.463,(y+py)*.463)
+        face(root,last,tooth)
+        last=tooth
+      }
+      const p=x?point(side*x,y):tip
+      if(i)face(root,last,p)
+      const next=i===start?rear:i===lower?outer:i===upper?rib:root
+      if(next!==root){
+        face(root,p,next)
+        if(root!==base)face(base,root,next)
+        root=next
+      }
+      last=p
+    }
+  }
+  return {points,indices}
+}
+const leafPatterns=outlines.map(leafPattern)
+
 function blade(g,level,part,base,yaw,tilt,roll,size){
   const front=V(Math.cos(yaw)*Math.cos(tilt),Math.sin(tilt),Math.sin(yaw)*Math.cos(tilt))
   const across=V(-Math.sin(yaw),0,Math.cos(yaw)).applyAxisAngle(front,roll)
   const up=V().crossVectors(across,front)
-  const center=g.vertex(base,up,part,.5,.19,.72)
-  let last
-  function point(u,v){
-    const fold=.095*Math.sin(Math.PI*v)-.24*u*u-.086*v*v+.024*Math.sin(13*u+2*v)
-    const p=base.clone().addScaledVector(across,u*size).addScaledVector(front,v*size).addScaledVector(up,fold*size)
-    const n=up.clone().addScaledVector(across,.68*u-.16*Math.cos(13*u+2*v)).addScaledVector(front,.68*v-.25).normalize()
-    const i=g.vertex(p,n,part,.5+u*.72,.19+v*.79,1+.065*Math.sin(u*19+v*5))
-    if(last!==undefined)g.indices.push(center,last,i)
-    last=i
+  // Vary the two sides without advancing the shoot or grape seed.
+  const phase=part.tone*tau+roll
+  const width=1+.101*Math.cos(phase),turn=.088*Math.sin(phase*2)
+  const arch=.416+.111*Math.sin(phase),drop=.112+.068*Math.cos(phase)
+  const curl=.44+.18*Math.cos(phase+1.4),twist=.26*Math.sin(phase-1)
+  const lobes=.028+.011*Math.sin(phase+.49)
+  const {points,indices}=leafPatterns[level]
+  const p=V(),n=V()
+  let first
+  for(const [u,v] of points){
+    const a=12*u+4*v+phase
+    // Light runs across each lobe when seen edge-on. Let the folds
+    // flatten toward the common stem instead of puckering its centre.
+    const sector=8*Math.atan2(u,v),r=Math.hypot(u,v)
+    const pleat=lobes*(Math.cos(sector)-1),swing=8*lobes*Math.sin(sector)
+    const du=r?(pleat*u-swing*v)/r:0,dv=r?(pleat*v+swing*u)/r:0
+    const fold=arch*v*(1-v)-drop*v*v-curl*u*u+twist*u*v+pleat*r+.018*(Math.sin(a)-Math.sin(phase))
+    const x=width*u+turn*v*v
+    p.copy(base).addScaledVector(across,x*size).addScaledVector(front,v*size).addScaledVector(up,fold*size)
+    // Differentiate the curved blade, including the lateral bend at the tip.
+    const slope=(du-2*curl*u+twist*v+.216*Math.cos(a))/width
+    const rise=dv+arch*(1-2*v)-2*drop*v+twist*u+.072*Math.cos(a)-slope*2*turn*v
+    n.copy(up).addScaledVector(across,-slope).addScaledVector(front,-rise).normalize()
+    const shade=u||v?1.032+.046*Math.sin(u*19+v*5)+pleat*.96:.72
+    const i=g.vertex(p,n,part,.5+u*.72,.19+v*.79,shade)
+    first??=i
   }
-  const outline=outlines[level]
-  for(const side of [1,-1]){
-    for(let i=side===1?0:outline.length-2;i>=0&&i<outline.length;i+=side){
-      const [x,y]=outline[i]
-      if(level===2&&last!==undefined){
-        const [px,py]=outline[i-side]
-        point((x+px)*.463*side,(y+py)*.463)
-      }
-      point(x*side,y)
-    }
-  }
+  for(const index of indices)g.indices.push(first+index)
 }
 
 // The shoulder, waist, length, slant and number of berries come from a
