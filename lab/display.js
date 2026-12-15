@@ -66,6 +66,12 @@ export async function createDisplay(container,gl){
     const wide=key==='wetland'||key==='backwater'||key==='pond'||key==='shallows',woods=key==='woodland'||key==='springWood'
     const range=specimen?7:habitats[key].range
     const forest=key==='primeval'
+    const bed=key==='vegetables'||key==='rootBed'||key==='fruitGarden'
+    if(bed){
+      soil=evening?0xffbe86:0xffe6c6
+      skyStrength*=.878;intensity*=1.24
+      mist=evening?0xeac292:mode==='cloud'?0xc7d7c7:0xd9e4c3
+    }
     if(forest){
       zenith=mode==='cloud'?0xc5ddfa:0x98dae9
       soil=evening?0xffab68:0xc4c89e
@@ -77,8 +83,13 @@ export async function createDisplay(container,gl){
     scene.background=new T.Color(specimen||key==='formal'||forest?mist:evening?0x998e88:0x91b4ca)
     scene.fog=new T.Fog(woods?0x8e9b71:mist,specimen?3.9:wall?6.6:range*.29,specimen?8:wall?17:range*(wide?1.18:.977))
     scene.fogNode=null;scene.backgroundNode=null
+    if(bed){
+      const high=new T.Color(mode==='sunset'?0xa69587:mode==='cloud'?0xc1d5cd:0x96bfc3)
+      const fade=smoothstep(-.012,.534,normalize(normalWorldGeometry).y)
+      scene.backgroundNode=mix(vec3(...new T.Color(mist).toArray()),vec3(...high.toArray()),fade)
+    }
     backdrop.paint(mode)
-    sky.visible=!specimen&&key!=='formal'&&!forest
+    sky.visible=!specimen&&key!=='formal'&&!forest&&!bed
     fill.color.set(zenith);fill.groundColor.set(soil)
     fill.intensity=woods?skyStrength*.81:skyStrength
     sun.color.set(keyColor);sun.intensity=woods?intensity*.89:intensity
@@ -89,7 +100,7 @@ export async function createDisplay(container,gl){
     sun.shadow.intensity=mode==='cloud'?.37:forest?.93:.76
     sun.castShadow=quality===1||specimen
     sun.target.position.copy(focus)
-    const z=specimen?.77:key==='formal'?.41:wall?.65:evening?-.85:-.39
+    const z=specimen?.77:key==='formal'?.41:bed&&!evening?.47:wall?.65:evening?-.85:-.39
     if(forest)sun.position.set(evening?.067:.62,evening?.375:1.24,-1)
     else sun.position.set(evening?-.82:-.68,evening?.47:1.04,z)
     sun.position.normalize().multiplyScalar(15).add(focus)
@@ -115,8 +126,10 @@ export async function createDisplay(container,gl){
       return
     }
     const gardenScale=garden==='above'?Math.max(1,.933/camera.aspect):garden==='garden'?1.08:1.28
-    const amount=key==='primeval'?1:mobile&&key==='formal'?gardenScale:mobile&&!specimen?(key==='gateway'?1.42:key==='windowBox'?Math.max(1,1.31/(camera.aspect*home.radius)):1.12):1
+    const topView=!specimen&&garden==='overhead'
+    const amount=topView?(mobile?Math.max(innerHeight<720?1.52:1.393,.598/camera.aspect):Math.max(1.061,1.458/camera.aspect)):key==='primeval'?1:mobile&&key==='formal'?gardenScale:mobile&&!specimen?(key==='gateway'?1.42:key==='windowBox'?Math.max(1,1.31/(camera.aspect*home.radius)):1.12):1
     camera.position.setFromSpherical(orbit).multiplyScalar(amount)
+    if(topView&&mobile)camera.position.applyAxisAngle(camera.up,Math.PI*.475)
     // On a phone, look along the lily bed so both blooms fit vertically.
     if(key==='formal'&&garden==='garden'&&mobile)camera.position.x-=.21
     if(key==='pond')camera.position.applyAxisAngle(camera.up,-.87*(1-T.MathUtils.smoothstep(camera.aspect,.56,1.02)))
@@ -127,6 +140,9 @@ export async function createDisplay(container,gl){
     }else if((key==='gateway'||key==='windowBox'||key==='formal')&&scene.fog){
       scene.fog.near=orbit.radius*amount+1
       scene.fog.far=orbit.radius*amount+9
+    }else if(habitats[key]?.views&&scene.fog){
+      scene.fog.near=orbit.radius*amount+.41
+      scene.fog.far=orbit.radius*amount+5.73
     }else if(habitats[key]?.wide&&scene.fog){
       const range=habitats[key].range,view=orbit.radius*amount
       scene.fog.near=Math.max(view+.31,range*.24)
@@ -165,12 +181,23 @@ export async function createDisplay(container,gl){
   }
   function resize(){
     camera.aspect=innerWidth/innerHeight
-    const lens=habitats[key]?.views?.[garden]?.lens??36
-    camera.fov=specimen?33:camera.aspect<.86?(key==='primeval'?69:43):lens
+    const view=habitats[key]?.views?.[garden]
+    const mobile=camera.aspect<.87
+    const topView=!specimen&&garden==='overhead'
+    const closeBed=!specimen&&view?.portraitLens!=null
+    const portrait=mobile&&closeBed?1-T.MathUtils.smoothstep(camera.aspect,.5,.87):0
+    const lens=view?.lens??36
+    camera.fov=specimen?33:topView&&mobile?64:
+      closeBed?T.MathUtils.lerp(lens,view.portraitLens,portrait):
+      camera.aspect<.86?(key==='primeval'?69:43):lens
     // Reserve room for the bottom controls without tilting the plant.
     camera.clearViewOffset()
-    const offset=guiding?-.018:key==='primeval'?(camera.aspect<.87?.13:.028):key==='formal'?(camera.aspect<.87?.134:garden==='above'?.093:.049):specimen?(camera.aspect<.87?.142:.087):camera.aspect<.87?.065:.024
-    camera.setViewOffset(innerWidth,innerHeight,0,Math.round(innerHeight*offset),innerWidth,innerHeight)
+    const offset=guiding?-.018:closeBed?
+      (mobile?(innerHeight<700?.193:.162):innerHeight<615?.131:.066):topView?(mobile?.154:.087):
+      key==='primeval'?(mobile?.13:.028):key==='formal'?(mobile?.134:garden==='above'?.093:.049):
+      specimen?(mobile?.142:.087):mobile?.065:.024
+    const x=portrait?Math.round(innerWidth*view.shift*portrait):0
+    camera.setViewOffset(innerWidth,innerHeight,x,Math.round(innerHeight*offset),innerWidth,innerHeight)
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(Math.min(quality?1.5:1,devicePixelRatio))
     renderer.setSize(innerWidth,innerHeight,false)

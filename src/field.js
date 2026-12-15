@@ -1,6 +1,6 @@
 export {createGrass,createGrassWind,grassProfiles,random} from './grass.js'
 export {createCrop,createWildflowers,createTallGrass,createUnderstory,createWildPlant,wildPlantProfiles,cropProfiles,tallGrassProfiles,understoryProfiles} from './crops.js'
-export {plantCatalog,plantSeasons,getStandData,createStandGeometry,getPlantData,getPlantTemplate,createPlantGeometry,getPlantMap} from './geometry.js'
+export {plantCatalog,plantSeasons,getBedPlan,getStandData,createStandGeometry,getPlantData,getPlantTemplate,createPlantGeometry,getPlantMap} from './geometry.js'
 export {createWallPlant} from './wall.js'
 export {sampleClimberPath} from './climbing.js'
 export {createMarginProfile} from './habitat.js'

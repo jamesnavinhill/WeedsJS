@@ -11,6 +11,12 @@ import {groundShape} from './groundcover.js'
 import {vergeShape} from './verge.js'
 import {fernShape} from './ferns.js'
 import {greatFernShape} from './great-ferns.js'
+import {nightshadeShape} from './nightshades.js'
+import {fruitGardenShape} from './fruit-garden.js'
+import {cabbageShape} from './cabbage.js'
+import {berryBushShape} from './berry-bushes.js'
+import {gardenVineShape} from './garden-vines.js'
+import {storageShape,leafyRootShape} from './storage.js'
 import {butterburShape} from './butterbur.js'
 import {horsetailShape,horsetailStand} from './horsetail.js'
 import {hartsTongueShape} from './harts-tongue.js'
@@ -33,9 +39,9 @@ export const cropProfiles=Object.freeze({
   rapeseed:Object.freeze({height:1.24,rowSpacing:.285,spacing:.155,flex:.34,detail:3.45,mid:7.6,
     earth:0x443620,green:0x577837,gold:0x947b3d}),
   sunflower:sunflowerProfile,
-  potato:Object.freeze({height:.65,rowSpacing:.75,spacing:.32,flex:.195,detail:3.3,mid:7.9,
+  potato:Object.freeze({harvest:'lift',annual:true,height:.65,rowSpacing:.75,spacing:.32,flex:.195,detail:3.3,mid:7.9,
     earth:0x49311f,green:0x477f37,gold:0x916a3d,spread:.25,floor:.59,thin:.056,branched:true}),
-  beet:Object.freeze({height:.47,rowSpacing:.50,spacing:.22,flex:.164,detail:3.08,mid:7.6,
+  beet:Object.freeze({harvest:'lift',annual:true,height:.47,rowSpacing:.50,spacing:.22,flex:.164,detail:3.08,mid:7.6,
     earth:0x49311f,green:0x579332,gold:0x9a833f,spread:.35,floor:.53,thin:.067,branched:true}),
   oats:Object.freeze({height:1.04,rowSpacing:.16,spacing:.085,flex:.49,detail:2.9,mid:6.25,
     earth:0x493a24,green:0x71924a,gold:0xcfa45e,spread:1.04,floor:.155,thin:.21}),
@@ -87,7 +93,8 @@ export function plantBuilder(species){
   const hasBranches=cropProfiles[species]?.branched||species==='rapeseed'||species==='wildflowers'||Object.hasOwn(understoryProfiles,species)||
     Object.hasOwn(wildPlantProfiles,species)||Object.hasOwn(climberProfiles,species)
   const hasHusks=species==='maize',morphs=hasHusks||species==='sunflower'
-  const forest=wildPlantProfiles[species]?.habitat==='primeval'
+  const profile=wildPlantProfiles[species]
+  const axial=profile?.habitat==='primeval'||!!profile?.harvest
   const positions=[],normals=[],tints=[],mature=[],traits=[],joints=[],anchors=[]
   const curl=[],curlNormal=[]
   const indices=hasHusks||species==='bramble'?[[],[],[],[]]:[[],[],[]]
@@ -134,7 +141,7 @@ export function plantBuilder(species){
         n.y+=.21
         // Shrink woodland stems around their own centerline so the
         // leaves stay attached while the two distance ranges overlap.
-        point(v,n.normalize(),mat,t,0,.79+.21*t,forest&&!level?p:base,level,birth,anchor)
+        point(v,n.normalize(),mat,t,0,.79+.21*t,axial&&!level&&mat.kind<10&&birth<=-.19?p:base,level,birth,anchor)
         if(j){
           const k=rim+i,l=rim+(i+1)%sides
           indices[level].push(k-sides,l-sides,k,k,l-sides,l)
@@ -740,7 +747,7 @@ function wildflower(b,family,rng){
 }
 
 export const helpers={vec,direction,across,step,paint,leaf,grain,flower,pod,awn,pi,turn}
-export function plantShape(kind,variant=0,seed=0,compact=false){
+export function plantShape(kind,variant=0,seed=0,compact=false,underground=false){
   const b=plantBuilder(kind),rng=random(0x1e8615+variant*17389+seed*65537)
   const habitat=wildPlantProfiles[kind]?.habitat
   if(kind==='maize')maize(b,rng)
@@ -751,6 +758,12 @@ export function plantShape(kind,variant=0,seed=0,compact=false){
   else if(kind==='bramble'||kind==='nettle')thicketShape(kind,b,rng,helpers,variant)
   else if(kind==='hollyhock'||kind==='sage')perennialShape(kind,b,rng,helpers,variant)
   else if(kind==='potato'||kind==='beet')rootCropShape(kind,b,rng,helpers,variant)
+  else if(kind==='carrot'||kind==='beetroot')leafyRootShape(kind,b,rng,helpers,variant,compact)
+  else if(kind==='bean'||kind==='cucumber'||kind==='pumpkin')gardenVineShape(kind,b,rng,helpers,variant,compact)
+  else if(kind==='cabbage')cabbageShape(b,rng,helpers,variant,compact)
+  else if(kind==='gooseberry'||kind==='blueberry'||kind==='raspberry')berryBushShape(kind,b,rng,helpers,variant,compact)
+  else if(kind==='fig'||kind==='strawberry')fruitGardenShape(kind,b,rng,helpers,variant,compact)
+  else if(kind==='tomato'||kind==='bellPepper')nightshadeShape(kind,b,rng,helpers,variant,compact)
   else if(kind==='flax'||kind==='buckwheat')bloomCropShape(kind,b,rng,helpers,variant)
   else if(kind==='oats'||kind==='rye')longGrain(b,kind==='oats',rng,variant)
   else if(kind==='wheat'||kind==='barley')cereal(b,kind==='barley',rng)
@@ -767,5 +780,6 @@ export function plantShape(kind,variant=0,seed=0,compact=false){
   else if(habitat==='verge')vergeShape(kind,b,rng,helpers,variant)
   else if(habitat==='water')marshShape(kind,b,rng,helpers,variant)
   else throw new RangeError('Unknown crop')
+  if(underground)storageShape(kind,b,random(0x64135+variant*4721+seed*65479),helpers,variant,compact)
   return b.finish()
 }

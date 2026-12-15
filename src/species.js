@@ -8,7 +8,46 @@ function profile(label, habitat, height, pitch, clearance, flex, detail, mid, gr
     earth:habitat==='water'?0x3c3225:0x493821,...traits})
 }
 
+// Garden produce uses the same fixed roots, tile streaming and weather
+// as field margins. Picking leaves the plant in place. Lifting removes
+// the whole crown. Pole dimensions are in local metres.
+function edible(label,group,height,pitch,gap,flex,detail,mid,green,ripe,traits={}){
+  return profile(label,group,height,pitch,gap,flex,detail,mid,green,ripe,true,
+    {harvest:'pick',annual:group!=='fruitGarden',spread:.09,retention:.94,floor:.78,thin:.044,
+      leafLoad:.22,fruitGloss:.38,...traits})
+}
+
+export const produceProfiles=Object.freeze({
+  tomato:edible('Tomato','vegetables',1.22,.91,.53,.144,3.8,7.36,0x458139,0x9b8a43,
+    {fruitGloss:.72}),
+  bellPepper:edible('Bell pepper','vegetables',.76,.66,.42,.127,3.1,6.52,0x3c813a,0x989340,
+    {fruitGloss:.86}),
+  bean:edible('Climbing bean','vegetables',1.82,.61,.23,.046,3.04,6.7,0x4e863e,0xb7a54f,
+    {pole:.014,fruitGloss:.32}),
+  cucumber:edible('Cucumber','vegetables',1.44,.78,.38,.055,3.4,6.9,0x578942,0xb6a54b,
+    {pole:.015,fruitGloss:.45}),
+  pumpkin:edible('Pumpkin','vegetables',.48,1.58,.89,.101,3.5,7.22,0x548140,0xa48d43,
+    {leafLoad:.51,fruitGloss:.38}),
+  cabbage:edible('Cabbage','vegetables',.36,.63,.41,.066,2.38,5.05,0x55836b,0x9e9a5d,
+    {harvest:'head',leafLoad:.29,blooms:false}),
+  carrot:edible('Carrot','rootBed',.38,.191,.081,.224,1.59,3.84,0x58903d,0xaa953b,
+    {harvest:'lift',leafLoad:.34,blooms:false}),
+  beetroot:edible('Beetroot','rootBed',.32,.314,.14,.15,1.97,4.27,0x557945,0x9b793e,
+    {harvest:'lift',leafLoad:.49,blooms:false}),
+  gooseberry:edible('Gooseberry','fruitGarden',1.05,1.35,.72,.127,3.72,7.27,0x507e40,0xb79546,
+    {woody:true,fruitGloss:.66}),
+  blueberry:edible('Blueberry','fruitGarden',1.15,1.29,.74,.116,3.91,7.48,0x3c7353,0xa04736,
+    {woody:true,fruitGloss:.22}),
+  raspberry:edible('Raspberry','fruitGarden',1.5,1.21,.58,.183,3.85,7.67,0x467c46,0xab713d,
+    {woody:true,fruitGloss:.41}),
+  fig:edible('Fig bush','fruitGarden',1.65,1.93,1.17,.102,4.1,8.48,0x537a39,0xad8a42,
+    {woody:true,fruitGloss:.32}),
+  strawberry:edible('Strawberry','fruitGarden',.23,.399,.21,.115,1.78,4.36,0x447e38,0x8c653c,
+    {evergreen:true,fruitGloss:.62})
+})
+
 export const wildPlantProfiles=Object.freeze({
+  ...produceProfiles,
   whiteWaterLily:profile('White water lily','pond',.115,.94,.783,.034,3.8,8.6,0x346536,0x856332,true,
     {floating:true,pads:true,lily:true,spread:.047,floor:.92,thin:.036,retention:.96}),
   yellowPondLily:profile('Yellow pond-lily','pond',.17,.94,.783,.046,3.8,8.6,0x477637,0x966d2d,true,

@@ -2,14 +2,17 @@ import {Group,MathUtils} from 'three/webgpu'
 import {texture} from 'three/tsl'
 import {finite,positive,unit,pigment,groundDetail,releaseGroundDetail,centroid} from './foliage.js'
 import {createGrass} from './grass.js'
-import {createTallGrass,createWildflowers,createUnderstory,understoryProfiles} from './crops.js'
+import {createCrop,cropProfiles,createTallGrass,createWildflowers,createUnderstory,understoryProfiles} from './crops.js'
 import {communityProfiles,createCommunity} from './community.js'
+import {bedProfiles,getBedPlan} from './beds.js'
+import {produceProfiles} from './species.js'
 import {createTrackProfile} from './tracks.js'
 
 // Height denotes the nominal upper canopy. Coordinates are local meters.
 // A project can supply its own moisture, disturbance and ground cover maps.
 export const biomeProfiles=Object.freeze({
   ...communityProfiles,
+  ...bedProfiles,
   meadow:Object.freeze({height:.93,moisture:.448,disturbance:.27,maturity:.37}),
   dry:Object.freeze({height:.78,moisture:.13,disturbance:.14,maturity:.74}),
   reeds:Object.freeze({height:1.88,moisture:.79,disturbance:.12,maturity:.58}),
@@ -21,9 +24,83 @@ export const biomeProfiles=Object.freeze({
 
 const sat=x=>MathUtils.clamp(x,0,1)
 const ramp=(a,b,x)=>MathUtils.smoothstep(x,a,b)
+
+function createBed(options){
+  const plan=getBedPlan(options)
+  const {biome,seed,length,rowSpacing,rows}=plan
+  const profile=bedProfiles[biome]
+  const {height=profile.height,maturity=profile.maturity,heightAt,surfaceAt,
+    windExposureAt,windDirection,quality,distance,receiveShadow,castShadow,
+    growth,fruit,season,wetness,drought,underground=false}=options
+  if(typeof underground!=='boolean'||underground&&biome!=='rootBed'){
+    throw new RangeError('Set underground to true only for the root bed')
+  }
+  positive(height,'height')
+  const group=new Group(),layers=new Map()
+  group.name='Bed · '+biome
+  const common={seed,maturity,heightAt,surfaceAt,windExposureAt,windDirection,
+    quality,distance,receiveShadow,castShadow,growth,fruit,season,wetness,drought,underground}
+  const sizes={}
+  function dispose(){
+    group.removeFromParent()
+    for(const field of layers.values())field.dispose()
+    layers.clear()
+  }
+  try{
+    for(const [species,roots] of Object.entries(plan.roots)){
+      if(!roots.length)continue
+      const type=produceProfiles[species]??cropProfiles[species]
+      sizes[species]=type.height/profile.height
+      const field=createCrop({...common,species,roots,height:height*sizes[species]})
+      layers.set(species,field)
+      group.add(field.group)
+    }
+  }catch(error){
+    dispose()
+    throw error
+  }
+  return {
+    group,plan,dispose,
+    update(camera,time,wind,contact,debug){
+      for(const field of layers.values())field.update(camera,time,wind,contact,debug)
+    },
+    setGrowth(stage){for(const field of layers.values())field.setGrowth(stage)},
+    setHeight(meters){
+      positive(meters,'height')
+      for(const [species,field] of layers)field.setHeight(meters*sizes[species])
+    },
+    setConditions(change){for(const field of layers.values())field.setConditions(change)},
+    setFruitAt(species,index,amount){
+      const field=layers.get(species)
+      if(!field)throw new RangeError('No such plant in this bed')
+      field.setFruitAt(index,amount)
+    },
+    sample(x,z){
+      const row=rows[Math.round(z/rowSpacing)+1]
+      const section=row?.sections.find(s=>x>=s.start&&x<s.end)
+      if(!section)return {species:null,cover:0}
+      const {species,offset,count}=section
+      const list=plan.roots[species]
+      let cover=0
+      for(let i=offset;i<offset+count;i++){
+        const root=list[i]
+        cover=Math.max(cover,1-ramp(.04,rowSpacing*.52,Math.hypot(x-root.x,z-root.z)))
+      }
+      return {species,cover}
+    },
+    groundColorNode(xz,soil=pigment(0x644634)){
+      const ridge=xz.y.mul(Math.PI*2/rowSpacing).cos().mul(.5).add(.5)
+      const edge=xz.x.abs().sub(length*.5).max(xz.y.abs().sub(rowSpacing*1.35))
+      const weight=edge.mul(-6).add(.5).saturate()
+      return soil.mul(ridge.mul(-.17).sub(.17).mul(weight).add(1))
+    }
+  }
+}
+
 export function createBiome(options={}){
   const {biome='meadow',seed=713,moistureAt,disturbanceAt,densityAt,heightScaleAt}=options
   if(!Object.hasOwn(biomeProfiles,biome))throw new RangeError('Unknown biome')
+  if(Object.hasOwn(bedProfiles,biome))return createBed(options)
   if(Object.hasOwn(communityProfiles,biome))return createCommunity(options)
   const profile=biomeProfiles[biome]
   const thicket=biome==='thicket',garden=biome==='garden',tracks=biome==='tracks'

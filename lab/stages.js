@@ -3,7 +3,9 @@ import {attribute,frontFacing,positionLocal,mix,texture,positionWorld,cameraView
   dot,vec2,vec3,vec4,float,fwidth,smoothstep as fadeBetween,cos,sin,normalize,reflect} from 'three/tsl'
 import {plantCatalog,createBiome,createVineyard,windowBoxLayout,createWallPlant,createPlantGeometry,getPlantMap,random} from 'weedsjs'
 
+import {gardenLeafTint,attachStorageDetail} from '../src/tissue.js'
 import {buildGarden,gardenViews} from './garden.js'
+import {buildHarvest,harvestSites} from './harvest.js'
 import {buildWoodland,woodlandViews} from './primeval.js'
 
 export const habitats={
@@ -37,6 +39,7 @@ export const habitats={
     ...gardenViews.garden,range:25,shadow:5.52,age:.483,seed:713},
   primeval:{title:'Primeval woodland',species:['ostrichFern','bracken','royalFern','butterbur','giantHorsetail','hartsTongue'],
     ...woodlandViews.trail,views:woodlandViews,range:21,shadow:7.7,age:.386,seed:615},
+  ...harvestSites,
   springWood:{title:'Spring woodland',species:['wildGarlic','woodAnemone','fiddlehead','woodFern'],
     target:[-.19,.18,-.19],eye:[.51,.79,1.27],range:10.6,shadow:2.95,age:.52,seed:193,season:'spring',wide:5.8},
   winterEdge:{title:'Winter margin',species:['teasel','thistle','dryStems'],
@@ -316,6 +319,7 @@ const gardenPath=(x,z)=>Math.abs(x-.16*z-1.52)-.43
 export function buildHabitat(key,options){
   if(key==='formal')return buildGarden(options)
   if(key==='primeval')return buildWoodland(options)
+  if(Object.hasOwn(harvestSites,key))return buildHarvest(key,options)
   const group=new T.Group(),fields=[],assets=[]
   const {age,quality,seed,growth,cut,path}=options
   const source=habitats[key],wall=key==='gateway',edge=key==='path',pond=isPond(key),waterSide=pond||key==='wetland'||key==='backwater'
@@ -369,13 +373,14 @@ export function buildHabitat(key,options){
 // entry. There are no field shaders or instance attributes on these meshes.
 export function buildSpecimen(species,opts){
   const geometry=createPlantGeometry(species,opts)
-  const {roughness,metalness}=geometry.userData.material
+  const {roughness,metalness,fruitRoughness}=geometry.userData.material
   const settings={side:T.DoubleSide,vertexColors:true,roughness,metalness,fog:false}
   const hedge=plantCatalog[species].group==='hedge'
   const primeval=plantCatalog[species].group==='primeval'
-  const mat=hedge||primeval?new T.MeshStandardNodeMaterial(settings):new T.MeshStandardMaterial(settings)
+  const produce=!!plantCatalog[species].profile.harvest
+  const mat=hedge||primeval||produce?new T.MeshStandardNodeMaterial(settings):new T.MeshStandardMaterial(settings)
   let detail
-  if(hedge||primeval){
+  if(hedge||primeval||produce){
     const {data,width,height}=getPlantMap(geometry.userData.material.map)
     detail=new T.DataTexture(data,width,height)
     if(hedge)detail.wrapS=detail.wrapT=T.RepeatWrapping
@@ -384,7 +389,13 @@ export function buildSpecimen(species,opts){
     const sample=texture(detail,attribute('uv','vec2').mul(hedge?1.63:1))
     geometry.getAttribute('organ').gpuType=T.IntType
     const part=float(attribute('organ','uint'))
-    if(hedge){
+    if(produce){
+      const blade=(species==='cabbage'?part.equal(1).or(part.equal(2)):part.equal(1)).select(1,0)
+      const tint=geometry.userData.material.map==='gardenLeaf'?gardenLeafTint(species,sample):vec3(sample.g.sub(.5).mul(1.38))
+      mat.colorNode=tint.mul(blade).add(1)
+      if(opts.underground)attachStorageDetail(mat,vec4(part,attribute('uv','vec2').y,attribute('uv','vec2').x.mul(2).sub(1),0))
+      if(fruitRoughness!=null)mat.roughnessNode=part.equal(4).select(fruitRoughness,roughness)
+    }else if(hedge){
       const depth=sample.r.sub(species==='yewHedge'?.67:.63).mul(1.48).add(1)
       mat.colorNode=vec3(mix(depth,float(1),part))
     }else{

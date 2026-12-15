@@ -28,6 +28,12 @@ export function winterLeaves(name,profile){
   return 0
 }
 
+export function undergroundEnabled(profile,option=false){
+  if(typeof option!=='boolean')throw new TypeError('underground must be a boolean')
+  if(option&&profile.harvest!=='lift')throw new RangeError('underground requires a root crop')
+  return option
+}
+
 export function winterFruit(name){
   if(name==='redCurrant'||name==='dandelion'||name==='bramble')return 0
   if(name==='shrubRose')return .59

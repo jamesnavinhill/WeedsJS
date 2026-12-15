@@ -5,8 +5,13 @@ import {floretPixels} from './sunflower.js'
 import {padPixels} from './aquatics.js'
 import {palmatePixels} from './butterbur.js'
 import {strapPixels} from './harts-tongue.js'
+import {gardenLeafPixels} from './cabbage.js'
 
+import {storagePixels} from './storage.js'
+
+const storage={name:'Root skin',pixels:storagePixels,users:0}
 const florets={name:'Sunflower florets, veins and rays',pixels:floretPixels,users:0}
+const gardenLeaf={name:'Vegetable leaf relief',pixels:gardenLeafPixels,users:0}
 const straps={name:"Hart's-tongue veins and sori",pixels:strapPixels,users:0}
 const parasols={name:'Palmate veins',pixels:palmatePixels,users:0}
 const pads={name:'Floating leaves',pixels:padPixels,users:0}
@@ -30,6 +35,33 @@ function surfaceMap(material,organ,source=florets){
   }
   material.addEventListener('dispose',release)
   return texture(source.map,centroid(vec2(organ.z.mul(.5).add(.5),organ.y)))
+}
+
+export function gardenLeafTint(name,detail){
+  const red=name==='beetroot',heart=name==='cabbage'
+  const veins=detail.r.add(detail.b.mul(.785))
+  const lines=red?vec3(1.235,-.535,-.046):heart?vec3(.848,.64,.41):vec3(.31,.28,.126)
+  return lines.mul(veins).add(detail.g.sub(.5).mul(heart?1.943:1.02)).add(detail.a.mul(.154))
+}
+
+export function storageTint(detail,kind){
+  const tap=detail.r.mul(-.481)
+  const eye=detail.b.mul(-.74).add(detail.a.mul(.211))
+  return detail.g.sub(.5).mul(.86).add(kind.greaterThan(10.5).select(eye,tap))
+}
+
+export function attachStorageDetail(material,organ){
+  const detail=surfaceMap(material,organ,storage)
+  const kind=centroid(organ.x)
+  const variation=storageTint(detail,kind).mul(kind.greaterThan(9.5).select(1,0))
+  material.colorNode=material.colorNode.mul(variation.add(1))
+}
+
+export function attachGardenLeaf(material,organ,name){
+  const detail=surfaceMap(material,organ,gardenLeaf)
+  const blade=organ.x.equal(1)
+  const covered=centroid((name==='cabbage'?blade.or(organ.x.equal(2)):blade).select(1,0))
+  material.colorNode=material.colorNode.mul(gardenLeafTint(name,detail).mul(covered).add(1))
 }
 
 export function attachStrapDetail(material,organ){

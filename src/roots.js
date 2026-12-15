@@ -59,8 +59,8 @@ function potato(b,rng,h,variant){
 
   function makeStem(i,level){
     const angle=angles[i],d=direction(angle),offset=.014+.01*(i%3),height=[.604,.626,.586,.572][i]
-    const knee=step(root,d,offset+.028,.24+.018*(i%2))
-    const tip=step(root,d,offset+.058+.012*(i%2),height)
+    const knee=step(root,d,offset+.041,.194+.018*(i%2),.016*Math.sin(i+variant))
+    const tip=step(root,d,offset+.087+.018*(i%2),height,-.013*Math.cos(i-variant))
     b.stalk([root,knee,tip],[.0075,.0051,.0027],stem,level,3,.015,root,root)
     const item={i,angle,d,root,knee,tip,level,height}
     item.at=t=>t<.42?root.clone().lerp(knee,t/.42):knee.clone().lerp(tip,(t-.42)/.58)
@@ -71,7 +71,7 @@ function potato(b,rng,h,variant){
   function makeCompoundLeaf(spec,level){
     const parent=leafBase(spec),angle=spec.angle,d=direction(angle)
     const start=parent
-    const span=.21+.031*(spec.id%3),rise=.038+.021*(spec.id%2)
+    const span=.206+.026*(spec.id%3),rise=.056+.026*(spec.id%2)-.078*(1-spec.t)
     const end=step(start,d,span,rise)
     const birth=.025+.075*spec.t
     b.thread(start,end,.0055,angle+Math.PI*.5,leafMat,level,birth,.24,parent,parent)
@@ -80,9 +80,9 @@ function potato(b,rng,h,variant){
       const p=at(t),azimuth=terminal?angle:angle+side*(.91+.06*Math.sin(spec.id+t*4))
       const size=terminal?.135:.116+.019*t
       const width=terminal?.114:.092+.023*t
-      const lean=terminal?-.026:.012+.016*t
+      const lean=(terminal?-.082:-.054+.042*t)+.049*spec.t+.018*Math.sin(angle*5+side)
       broadLeaf(b,h,p,azimuth,size,lean,.028+.013*rng(),width,spec.id%3===0?leafLight:leafMat,
-        detailLevel,birth,(rng()-.5)*.51)
+        detailLevel,birth,(rng()-.5)*.82)
     }
     for(const side of [-1,1])leaflet(.53,side,false,level)
     leaflet(.94,0,true,level)
@@ -126,10 +126,10 @@ function potato(b,rng,h,variant){
   // Two arching stems and four compound leaves carry the distant silhouette.
   makeStem(0,0);makeStem(1,0)
   const specs=[
-    {id:0,stem:stems[0],t:.55,angle:angles[0]+Math.PI*1.04},
+    {id:0,stem:stems[0],t:.359,angle:angles[0]+Math.PI*1.04},
     {id:1,stem:stems[0],t:.86,angle:angles[0]-Math.PI*.13},
     {id:2,stem:stems[1],t:.82,angle:angles[1]+.04},
-    {id:6,stem:stems[1],t:.66,angle:angles[1]+Math.PI*.94}
+    {id:6,stem:stems[1],t:.564,angle:angles[1]+Math.PI*.94}
   ]
   for(const spec of specs)makeCompoundLeaf(spec,0)
   const farCenter=step(stems[0].tip,direction(stems[0].angle+.28),.018,.006)
@@ -141,7 +141,8 @@ function potato(b,rng,h,variant){
   for(const leafMeta of leaves.filter(item=>item.level===0)){
     for(const t of [.22,.77])for(const side of [-1,1])leafMeta.leaflet(t,side,false,1)
   }
-  for(const [id,stemIndex,t,delta] of [[3,2,.76,-.64],[4,1,.40,1.08],[7,2,.49,2.32]]){
+  for(const [id,stemIndex,t,delta] of [[3,2,.76,-.64],[4,1,.318,1.08],[7,2,.478,2.32],
+    [10,0,.487,-1.23],[11,2,.249,.09]]){
     makeCompoundLeaf({id,stem:stemIndex===2?third:stems[stemIndex],t,angle:angles[stemIndex]+delta},1)
   }
   const middleCenters=[
@@ -161,7 +162,8 @@ function potato(b,rng,h,variant){
     for(const t of [.21,.78])for(const side of [-1,1])leafMeta.leaflet(t,side,false,2)
   }
   const fourth=makeStem(3,2)
-  makeCompoundLeaf({id:5,stem:fourth,t:.51,angle:angles[3]+Math.PI*.66},2)
+  makeCompoundLeaf({id:12,stem:fourth,t:.256,angle:angles[3]+.042},2)
+  makeCompoundLeaf({id:5,stem:fourth,t:.55,angle:angles[3]+Math.PI*.66},2)
   makeCompoundLeaf({id:8,stem:fourth,t:.84,angle:angles[3]+.36},2)
   makeCompoundLeaf({id:9,stem:third,t:.88,angle:angles[2]+.63},2)
   for(const head of heads){

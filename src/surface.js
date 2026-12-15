@@ -25,6 +25,12 @@ export function surfaceReader(surfaceAt){
   }
 }
 
+// Fixed placements keep their own harvest state. Copy the amounts so
+// runtime edits never mutate the host's planting plan.
+export function fruitAmounts(roots){
+  return Float32Array.from(roots,root=>unit(root.fruit??1,'root.fruit'))
+}
+
 // A fixed layout can be shared by the renderer and a baked stand. Horizontal
 // coordinates identify each plant, even when the host reorders the array.
 // Explicit y takes precedence for shelves, planters and water surfaces.

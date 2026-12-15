@@ -2,7 +2,7 @@
 
 [Field lab](https://maxliebscher.github.io/WeedsJS/) · [Plant library](https://maxliebscher.github.io/WeedsJS/plants.html) · [Quick start](../README.md#quick-start) · [Light study](https://maxliebscher.github.io/WeedsJS/example.html)
 
-[Plants](#individual-plant-geometry) · [Terrain](#terrain-and-fixed-roots) · [Woodland](#primeval-woodland) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Performance](#costs-and-limits)
+[Plants](#individual-plant-geometry) · [Harvest](#harvest) · [Terrain](#terrain-and-fixed-roots) · [Woodland](#primeval-woodland) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Performance](#costs-and-limits)
 
 [Individual geometry](#individual-plant-geometry) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Wall plants](#wall-plants)
 
@@ -33,6 +33,9 @@ Plants use local meters with Y pointing up. Roots default to the origin. A wall 
 
 | Group | Catalog keys |
 | --- | --- |
+| Vegetable garden | `tomato`, `bellPepper`, `bean`, `cucumber`, `cabbage`, `pumpkin` |
+| Fruit garden | `strawberry`, `blueberry`, `gooseberry`, `raspberry`, `fig` |
+| Root vegetables | `carrot`, `beetroot` (see also `potato` and `beet` below) |
 | Hay meadows | `greatBurnet`, `brownKnapweed`, `redClover`, `oxeyeDaisy` |
 | Spring bulbs | `grapeHyacinth` |
 | Window boxes | `trailingPelargonium`, `uprightGeranium`, `nasturtium` |
@@ -86,7 +89,7 @@ const detail = plant.material.map ? getPlantMap(plant.material.map) : null
 | `index` | Uint16 or Uint32 triangle indices. Element counts are given by `components` for the vertex channels. |
 | `bounds` | `min` and `max` triples covering only referenced vertices. Fully absent geometry has empty arrays and zero bounds. |
 
-`material` includes the color space, two-sided flag, roughness, metalness and optional detail map key. `getPlantMap('tissue')`, `getPlantMap('vine')`, `getPlantMap('boxHedge')` and `getPlantMap('yewHedge')` generate 256 × 256 linear RGBA data on demand. The 128 × 128 `pad` map packs flecks, radial veins, petal folds and the leaf rim. Two 192 × 192 maps cover the broad leaves. `palmate` packs veins, rib relief, mottling and a rim mask for butterbur. `strap` packs veins, rib relief, underside spore stripes and a rim mask for hart’s-tongue fern. For both, sample the leaf UVs with clamped edges and mipmaps. Use the blue channel of `strap` only on back faces. The returned record includes channel labels, wrap mode, dimensions and pixel bytes. These are detail masks. Use vertex colors as the base color. Cache one copy of each required map in your asset manager.
+`material` includes the color space, two-sided flag, roughness, metalness and optional detail map key. `getPlantMap('tissue')`, `getPlantMap('vine')`, `getPlantMap('boxHedge')` and `getPlantMap('yewHedge')` generate 256 × 256 linear RGBA data on demand. The 128 × 128 `pad` map packs flecks, radial veins, petal folds and the leaf rim. Two 192 × 192 maps cover broad woodland leaves. `palmate` packs veins, rib relief, mottling and a rim mask for butterbur. `strap` packs veins, rib relief, underside spore stripes and a rim mask for hart’s-tongue fern. For both, sample the leaf UVs with clamped edges and mipmaps. Use the blue channel of `strap` only on back faces. The returned record includes channel labels, wrap mode, dimensions and pixel bytes. These are detail masks. Use vertex colors as the base color. Cache one copy of each required map in your asset manager.
 
 ### Original template attributes
 
@@ -121,7 +124,7 @@ const sward = createGrass({
 
 You can also return `{ height, normal }`. Use a vector or an XYZ array. All values must be finite and the normal must have a positive Y component. The generator reuses `out` for the next root. `surfaceAt` takes precedence over `heightAt`. Grass and low foliage follow the slope near the root. The upper canopy grows upright. Vineyard posts and stocks take the sampled height and stay vertical.
 
-Pass `roots` to `createWildPlant` or `createUnderstory` for exact placement. The array replaces the automatic lattice, density masks and spacing checks. Give each plant local `x` and `z` in meters. Optional fields are `y`, positive `scale` (default 1), `yaw` in radians (default 0, positive turns +X towards +Z), `variant` and `vigor` from 0 to 1. For fixed roots the position seed selects the variant. Explicit `y` skips terrain sampling. Supply a new array when rebuilding a changed planting.
+Pass `roots` to `createCrop`, `createWildPlant` or `createUnderstory` for exact placement. The array replaces the automatic lattice, density masks and spacing checks. Give each plant local `x` and `z` in meters. Optional fields are `y`, positive `scale` (default 1), `yaw` in radians (default 0, positive turns +X towards +Z), `variant` and `vigor` from 0 to 1. For fixed roots the position seed selects the variant. Explicit `y` skips terrain sampling. Supply a new array when rebuilding a changed planting.
 
 ## Distant stands
 
@@ -145,11 +148,82 @@ const patch = getStandData('lavender', { roots, season: 'summer' })
 console.log(patch.roots, patch.lod, patch.index.length / 3)
 ```
 
-The two geometry calls are alternatives for a host that manages its own chunks. They bake one indexed draw per species and patch. Each variant is built once per call. Positions and joints include each root transform. The arrays follow the [single-plant layout](#buffers-for-another-renderer) and switch to 32-bit indices above 65,535 vertices. A baked patch stores its root count in `roots` or `geometry.userData.roots`. It has no animated wind, contact, lighting, per-instance vigor or camera fades. Cache the result per chunk and dispose of the geometry when unloading it.
+The two geometry calls are alternatives for a host that manages its own chunks. They bake one indexed draw per species and patch. Each variant and retained fruit amount is built once per call. Positions and joints include each root transform. The arrays follow the [single-plant layout](#buffers-for-another-renderer) and switch to 32-bit indices above 65,535 vertices. A baked patch stores its root count in `roots` or `geometry.userData.roots`. It has no animated wind, contact, lighting, per-instance vigor or camera fades. Cache the result per chunk and dispose of the geometry when unloading it.
 
 `plantCatalog[key].stand` indicates a compact representation for wild plants, understory plants, clipped hedges and climbing roses. It preserves the indexed detail levels in `lods` and adds the string selector `lod: 'stand'`. The shape groups leaves, stems and flower heads separately, keeping their height, pigment and growth channels. For other species the batch helpers use `'far'` by default. Pass `lod: 'near'` or any supported level to bake the same roots at that detail.
 
-`standAt` sets the transition distance in meters for wild or understory plants. The renderer staggers a short overlap per root and narrows each layer around its attachment. Both layers share the material and weather. This can temporarily draw two forms of a root. The 36 species in the first ten groups of the [catalog](#individual-plant-geometry) use this automatically as single-species fields. Set `standAt: false` to keep the ordinary far mesh until the distance cutoff. A custom engine can choose its own switch distance and overlap using the two baked meshes.
+`standAt` sets the transition distance in meters for wild or understory plants. The renderer staggers a short overlap per root and narrows each layer around its attachment. Both layers share the material and weather. This can temporarily draw two forms of a root. The first thirteen groups of the [catalog](#individual-plant-geometry) use this automatically as single-species fields. Set `standAt: false` to keep the ordinary far mesh until the distance cutoff. A custom engine can choose its own switch distance and overlap using the two baked meshes.
+
+## Harvest
+
+| Bed | Plants | Default length | Row spacing |
+| --- | --- | ---: | ---: |
+| [Vegetable garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables) | `tomato`, `bellPepper`, `bean`, `cucumber`, `pumpkin`, `cabbage` | 6.2 m | 1.24 m |
+| [Fruit garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=fruitGarden) | `strawberry`, `blueberry`, `gooseberry`, `raspberry`, `fig` | 6.6 m | 1.35 m |
+| [Root vegetables](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed) | `carrot`, `beetroot`, `potato`, `beet` | 4.24 m | 0.67 m |
+
+`createCrop` accepts any species in the table. The original eleven field crops still have their own `cropProfiles` list. Use `plantCatalog[species].profile.harvest` to choose a game action.
+
+| Action | Effect of setting `fruit` to zero |
+| --- | --- |
+| `pick` | Remove the fruit, including its attached calyx and seeds. Stems and leaves stay in place. |
+| `head` | Cut the cabbage head. The outer leaves remain. |
+| `lift` | Remove the whole carrot, beetroot, potato or sugar beet, including its crown. |
+
+```js
+import { createBiome } from 'weedsjs'
+
+const plot = createBiome({ biome: 'vegetables', seed: 52, castShadow: true })
+scene.add(plot.group)
+
+// Index into plot.plan.roots.tomato, even after moving the camera.
+plot.setFruitAt('tomato', 0, 0)
+
+function frame(camera, elapsedSeconds, recovery) {
+  plot.setFruitAt('tomato', 0, recovery) // 0 to 1, driven by the host clock
+  plot.update(camera, elapsedSeconds, 0.45)
+}
+```
+
+For one species pass `roots` to `createCrop` and call `setFruitAt(index, value)`. A root's optional initial `fruit` defaults to 1. The live field copies this value. Persist edits in your own save data when unloading a bed. The global `setConditions({ fruit })` multiplier applies on top of each root's value. With an automatic field lattice use this global control alone.
+
+Three controls are independent. `setGrowth(progress)` grows the plant. `setConditions({ maturity })` opens flowers, sets fruit and changes color. `fruit` controls the remaining harvest. All three use a 0 to 1 range. Picking and restoring individual clusters follows a repeatable order across detail levels. A fractional value on a root vegetable stand retains a stable subset of whole plants. A single baked root crop is present for any positive value. For replanting a whole row, set growth to zero, restore its fruit and advance growth again. The renderer never advances a crop on its own.
+
+### Planting plans
+
+```js
+import { getBedPlan, getStandData, getPlantData } from 'weedsjs/geometry'
+
+const plan = getBedPlan({ biome: 'fruitGarden', seed: 327, length: 8 })
+plan.roots.blueberry[0].fruit = 0
+
+const patch = getStandData('blueberry', {
+  seed: plan.seed, roots: plan.roots.blueberry, lod: 'stand'
+})
+const section = getPlantData('potato', { underground: true })
+```
+
+`getBedPlan` accepts the same layout settings as the live bed and returns plain data. Each of three rows runs along local X. Positive Z faces the front. Each section gives its `species`, X limits `start` and `end`, and the `offset` and `count` within `roots[species]`. The same result is available as `plot.plan`. Placement uses `biome`, integer `seed`, `length`, `rowSpacing`, `density`, `moisture` and `disturbance`. Optional `densityAt`, `moistureAt`, `disturbanceAt` and `heightScaleAt` callbacks receive local X and Z. Short sections can be empty. A mask removes plants without changing neighboring slots. Check the list length before using an index in a masked bed.
+
+Beds are finite. Use one bed per garden or chunk. The live version samples `heightAt` or `surfaceAt` at each accepted root. Its `sample(x, z)` reports the section species and a local crown cover estimate. Supply your own soil and supports. The `pole` profile value gives the suggested support radius in meters for climbing beans and cucumbers. Place each pole at its root and scale the canopy height by `root.scale`.
+
+### Garden bed costs
+
+These counts cover one pass over the plants in a default bed. The camera sits at `(0, 2, 5)`, looks at `(0, 0.35, 0)` and has a 55° vertical field of view and 1.82 aspect ratio. The last column moves the camera to `(0, 2, 10)`. Soil, stakes, underground geometry and shadow passes are excluded.
+
+| Bed and seed | Plants | High triangles | Eco triangles | High at 10 m |
+| --- | ---: | ---: | ---: | ---: |
+| `vegetables`, 52 | 24 | 44,434 | 13,346 | 13,346 |
+| `fruitGarden`, 327 | 27 | 51,233 | 15,337 | 15,337 |
+| `rootBed`, 151 | 42 | 11,448 | 11,040 | 8,328 |
+
+Use `quality: 0` for Eco. Close-up and compact meshes overlap during a transition. A fixed layout limits each instance buffer to the largest group of roots sharing one variant, up to 2,048 slots per buffer. Wind alone never moves a root between batches.
+
+### Below ground
+
+By default all four root crops omit the underground mesh, its map and its shader code. Enable `underground: true` only for individual root crops or the `rootBed` biome. Your scene must expose the soil face to see them. The lab opens this cutaway by default in the root bed. [Compare the closed row](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&underground=0) with [a potato cross section](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&view=tubers). `beet` is sugar beet and `beetroot` is red beet.
+
+For a custom renderer, organ 10 identifies roots and stolons. Organ 11 identifies tubers. The optional `material.storageMap` is `rootSkin`, a 160 × 160 RGBA mask for scars, grain, eyes and eye rims. `material.fruitRoughness` gives the skin finish for organ 4 on pickable plants. The 192 × 192 `gardenLeaf` map carries the central rib, puckering, side veins and edge of cabbage, tomato, pepper and beetroot leaves. Use linear data, clamped UVs and mipmaps. Both maps are available through `getPlantMap`.
 
 ## Seasonal collection
 
@@ -603,7 +677,7 @@ For custom placement use `createTrackProfile({ rowSpacing: 2.25, wear: .78, alle
 
 ## Biomes
 
-`biomeProfiles` lists 20 recipes. See [ground cover and mowing](#ground-cover-and-mowing) for the thirteen plant communities and the table below for the other seven field recipes.
+`biomeProfiles` lists 23 recipes. See [harvest](#harvest) for three garden beds, [ground cover and mowing](#ground-cover-and-mowing) for thirteen plant communities and the table below for seven field recipes.
 
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/?biome=tracks&amp;wide"><img src="media/tracks.webp" width="32%" alt="Field tracks"></a>
@@ -828,7 +902,7 @@ At the default nominal range, short grass in a border or beneath vines ends at 1
 
 ## Lab controls
 
-In the [plant library](https://maxliebscher.github.io/WeedsJS/plants.html?site=hayfield), use the habitat selector or the arrows to switch scenes. **Wide view** pulls back for a stand comparison. **Harvest** changes the currants in the kitchen garden or the individual shrub. Select **Spring** in the vineyard to reveal the bulbs. The specimen view supports links such as `?species=lavender&lod=stand` and `?species=redCurrant&maturity=65&fruit=0`.
+In the [plant library](https://maxliebscher.github.io/WeedsJS/plants.html?site=hayfield), use the habitat selector or the arrows to switch scenes. **Wide view** pulls back for a stand comparison. **Harvest** picks currants, cuts cabbage heads and clears edible crops. In the [vegetable garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables), fruit garden and root bed, tap a plant to harvest or restore it. **Regrow** or **Replant** restores the whole bed. A paused view applies the change immediately. Select **Spring** in the vineyard to reveal the bulbs. The specimen view supports links such as `?species=lavender&lod=stand` and `?species=redCurrant&maturity=65&fruit=0`.
 
 The lab starts with six panels. Use **Crops 7–12** to change sets. Each set includes six of the twelve plots, counting the vineyard. Choose **Grass** for the three grass presets or **Biomes** for the flower strip and mixed habitats. Select a plant name to fill the viewport, then **Compare all** to return. Use **Tune → Rows** for planting distance and jitter or **Tune → Surface** for weather, maturity and inspection modes. UI values use percentages. **Light study** opens the selected plant and copies all three surface values. With multiple plants visible it starts with the first one.
 

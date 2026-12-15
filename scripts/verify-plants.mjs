@@ -81,8 +81,8 @@ try{
   assert.ok(sample.includes('houseVine')&&!sample.includes('[0.02,2.85]'))
   await p.click('#dismiss');await p.click('#reset');await p.click('#edit')
 
-  assert.equal(await p.locator('#habitat option').count(),17)
-  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','formal','primeval','springWood','winterEdge']){
+  assert.equal(await p.locator('#habitat option').count(),20)
+  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','formal','primeval','vegetables','fruitGarden','rootBed','springWood','winterEdge']){
     await p.selectOption('#habitat',name)
     const view=await shot(name)
     assert.equal(view.site,name)
@@ -119,6 +119,39 @@ try{
       await p.selectOption('#season','spring')
       const restored=await idle()
       assert.equal(restored.triangles,view.triangles)
+    }
+    if(['vegetables','fruitGarden','rootBed'].includes(name)){
+      assert.equal(await p.locator('#bedView option').count(),5)
+      const lift=name==='rootBed'
+      assert.equal(view.underground,String(lift))
+      // Harvest one crown, then touch the same spot to restore it.
+      await p.mouse.click(610,326)
+      const single=await idle()
+      assert.equal(single.picked,'1',name+' individual harvest')
+      assert.equal(single.planted,view.planted)
+      await p.mouse.click(610,326)
+      assert.equal((await idle()).picked,'0')
+      assert.equal((await slide('yield',58)).fruit,'0.58')
+      await p.click('#harvest')
+      const picked=await idle()
+      assert.equal(picked.planted,view.planted)
+      assert.equal(picked.fruit,'0')
+      if(lift)assert.ok(+picked.triangles<+view.triangles)
+      await p.click('#harvest')
+      assert.equal((await idle()).fruit,'1')
+      const detail=lift?'tubers':name==='vegetables'?'greens':'figs'
+      await p.selectOption('#bedView',detail)
+      assert.equal((await shot(detail)).view,detail)
+      for(const preset of await p.locator('#bedView option').evaluateAll(nodes=>nodes.map(n=>n.value))){
+        await p.selectOption('#bedView',preset)
+        assert.equal((await idle()).planted,view.planted)
+      }
+      if(lift){
+        await p.click('#underground')
+        assert.equal((await idle()).underground,'false')
+        await p.click('#underground')
+        assert.equal((await idle()).underground,'true')
+      }
     }
     if(name==='primeval'){
       assert.equal(view.view,'trail')
@@ -212,6 +245,23 @@ try{
   assert.equal(await p.isVisible('#dormant'),true)
   await p.click('#wake')
   assert.ok(+(await idle()).triangles>10)
+  await p.selectOption('#catalog','potato')
+  const tops=await idle()
+  assert.equal(tops.underground,'false')
+  await p.click('#underground')
+  const tubers=await shot('potato-cutaway')
+  assert.ok(+tubers.triangles>+tops.triangles)
+  await p.click('#copy')
+  assert.match(await p.locator('#code').innerText(),/underground: true/)
+  await p.click('#dismiss')
+  await p.click('#harvest')
+  assert.equal((await idle()).fruit,'0')
+  await p.click('#wake')
+  assert.equal((await idle()).triangles,tubers.triangles)
+  await p.selectOption('#catalog','tomato')
+  assert.equal((await idle()).underground,'false')
+  const trusses=await idle()
+  assert.ok(+(await slide('yield',0)).triangles<+trusses.triangles)
   await p.selectOption('#catalog','redCurrant')
   const crop=await shot('currants')
   await p.click('#harvest')
@@ -256,8 +306,24 @@ try{
   assert.equal(compact.scale,'natural')
   assert.ok(+compact.triangles<900000)
   await fitsScreen()
+  for(const name of ['vegetables','fruitGarden','rootBed']){
+    await p.selectOption('#habitat',name)
+    await p.selectOption('#bedView','overhead')
+    await shot('narrow-'+name)
+    await fitsScreen()
+    if(name==='fruitGarden'){
+      // The camera is just above the gooseberries in this view.
+      await p.selectOption('#bedView','canes')
+      await idle()
+      await p.mouse.click(180,293)
+      assert.equal((await idle()).picked,'1')
+      assert.match(await p.textContent('#notice'),/Raspberry/)
+      await p.mouse.click(180,293)
+      assert.equal((await idle()).picked,'0')
+    }
+  }
   assert.deepEqual(errors,[])
-  console.log(backend+' · 17 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
+  console.log(backend+' · 20 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
 }finally{
   await browser.close()
 }
