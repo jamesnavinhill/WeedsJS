@@ -1,9 +1,10 @@
 import * as T from 'three/webgpu'
-import {attribute,positionLocal,mix,texture,positionWorld,cameraViewMatrix,cameraPosition,uniform,
+import {attribute,frontFacing,positionLocal,mix,texture,positionWorld,cameraViewMatrix,cameraPosition,uniform,
   dot,vec2,vec3,vec4,float,fwidth,smoothstep as fadeBetween,cos,sin,normalize,reflect} from 'three/tsl'
 import {plantCatalog,createBiome,createVineyard,windowBoxLayout,createWallPlant,createPlantGeometry,getPlantMap,random} from 'weedsjs'
 
 import {buildGarden,gardenViews} from './garden.js'
+import {buildWoodland,woodlandViews} from './primeval.js'
 
 export const habitats={
   pasture:{title:'Sheep pasture',species:['whiteClover','daisy','plantain','dandelion'],
@@ -34,6 +35,8 @@ export const habitats={
     target:[.033,.419,.03],eye:[-2.186,1.649,1.945],range:12.4,shadow:3.6,age:.548,seed:288,wide:6.7},
   formal:{title:'Formal garden',species:['boxHedge','yewHedge','climbingRose'],
     ...gardenViews.garden,range:25,shadow:5.52,age:.483,seed:713},
+  primeval:{title:'Primeval woodland',species:['ostrichFern','bracken','royalFern','butterbur','giantHorsetail','hartsTongue'],
+    ...woodlandViews.trail,views:woodlandViews,range:21,shadow:7.7,age:.386,seed:615},
   springWood:{title:'Spring woodland',species:['wildGarlic','woodAnemone','fiddlehead','woodFern'],
     target:[-.19,.18,-.19],eye:[.51,.79,1.27],range:10.6,shadow:2.95,age:.52,seed:193,season:'spring',wide:5.8},
   winterEdge:{title:'Winter margin',species:['teasel','thistle','dryStems'],
@@ -312,6 +315,7 @@ const gardenPath=(x,z)=>Math.abs(x-.16*z-1.52)-.43
 
 export function buildHabitat(key,options){
   if(key==='formal')return buildGarden(options)
+  if(key==='primeval')return buildWoodland(options)
   const group=new T.Group(),fields=[],assets=[]
   const {age,quality,seed,growth,cut,path}=options
   const source=habitats[key],wall=key==='gateway',edge=key==='path',pond=isPond(key),waterSide=pond||key==='wetland'||key==='backwater'
@@ -368,18 +372,29 @@ export function buildSpecimen(species,opts){
   const {roughness,metalness}=geometry.userData.material
   const settings={side:T.DoubleSide,vertexColors:true,roughness,metalness,fog:false}
   const hedge=plantCatalog[species].group==='hedge'
-  const mat=hedge?new T.MeshStandardNodeMaterial(settings):new T.MeshStandardMaterial(settings)
+  const primeval=plantCatalog[species].group==='primeval'
+  const mat=hedge||primeval?new T.MeshStandardNodeMaterial(settings):new T.MeshStandardMaterial(settings)
   let detail
-  if(hedge){
+  if(hedge||primeval){
     const {data,width,height}=getPlantMap(geometry.userData.material.map)
     detail=new T.DataTexture(data,width,height)
-    detail.wrapS=detail.wrapT=T.RepeatWrapping
+    if(hedge)detail.wrapS=detail.wrapT=T.RepeatWrapping
     detail.magFilter=T.LinearFilter;detail.minFilter=T.LinearMipmapLinearFilter
     detail.generateMipmaps=true;detail.anisotropy=4;detail.needsUpdate=true
-    const sample=texture(detail,attribute('uv','vec2').mul(1.63))
-    const depth=sample.r.sub(species==='yewHedge'?.67:.63).mul(1.48).add(1)
+    const sample=texture(detail,attribute('uv','vec2').mul(hedge?1.63:1))
     geometry.getAttribute('organ').gpuType=T.IntType
-    mat.colorNode=vec3(mix(depth,float(1),float(attribute('organ','uint'))))
+    const part=float(attribute('organ','uint'))
+    if(hedge){
+      const depth=sample.r.sub(species==='yewHedge'?.67:.63).mul(1.48).add(1)
+      mat.colorNode=vec3(mix(depth,float(1),part))
+    }else{
+      const leaf=part.equal(1).select(1,0)
+      const etched=sample.g.sub(.5).mul(1.78)
+      const tissue=species==='hartsTongue'?vec3(.39,-.67,-.62).mul(frontFacing.select(0,sample.b))
+        .add(sample.a.mul(.092)).add(sample.g.sub(.5).mul(1.34)):species==='butterbur'?vec3(.92,.56,-.1).mul(sample.a.mul(.24).add(sample.r.mul(.19)))
+        .add(sample.b.sub(.5).mul(.229)).add(etched):vec3(etched)
+      mat.colorNode=tissue.mul(leaf).add(1)
+    }
   }
   const mesh=new T.Mesh(geometry,mat)
   const group=new T.Group()

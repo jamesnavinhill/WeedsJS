@@ -10,6 +10,10 @@ import {hedgeProfiles} from './hedge-plan.js'
 import {groundShape} from './groundcover.js'
 import {vergeShape} from './verge.js'
 import {fernShape} from './ferns.js'
+import {greatFernShape} from './great-ferns.js'
+import {butterburShape} from './butterbur.js'
+import {horsetailShape,horsetailStand} from './horsetail.js'
+import {hartsTongueShape} from './harts-tongue.js'
 import {marshShape} from './marsh.js'
 import {perennialShape} from './perennials.js'
 import {meadowFlowerShape} from './meadow-flowers.js'
@@ -83,6 +87,7 @@ export function plantBuilder(species){
   const hasBranches=cropProfiles[species]?.branched||species==='rapeseed'||species==='wildflowers'||Object.hasOwn(understoryProfiles,species)||
     Object.hasOwn(wildPlantProfiles,species)||Object.hasOwn(climberProfiles,species)
   const hasHusks=species==='maize',morphs=hasHusks||species==='sunflower'
+  const forest=wildPlantProfiles[species]?.habitat==='primeval'
   const positions=[],normals=[],tints=[],mature=[],traits=[],joints=[],anchors=[]
   const curl=[],curlNormal=[]
   const indices=hasHusks||species==='bramble'?[[],[],[],[]]:[[],[],[]]
@@ -127,7 +132,9 @@ export function plantBuilder(species){
         const n=x.clone().multiplyScalar(Math.cos(a)).addScaledVector(y,Math.sin(a))
         const v=p.clone().addScaledVector(n,radii[j])
         n.y+=.21
-        point(v,n.normalize(),mat,t,0,.79+.21*t,base,level,birth,anchor)
+        // Shrink woodland stems around their own centerline so the
+        // leaves stay attached while the two distance ranges overlap.
+        point(v,n.normalize(),mat,t,0,.79+.21*t,forest&&!level?p:base,level,birth,anchor)
         if(j){
           const k=rim+i,l=rim+(i+1)%sides
           indices[level].push(k-sides,l-sides,k,k,l-sides,l)
@@ -752,6 +759,10 @@ export function plantShape(kind,variant=0,seed=0,compact=false){
   else if(habitat==='window'||habitat==='border')gardenFlowerShape(kind,b,rng,helpers,variant)
   else if(habitat==='spring'||habitat==='bank'||habitat==='floating')springWetlandShape(kind,b,rng,helpers,variant)
   else if(habitat==='pasture')groundShape(kind,b,rng,helpers,variant)
+  else if(kind==='giantHorsetail')(compact?horsetailStand:horsetailShape)(b,rng,helpers,variant)
+  else if(kind==='hartsTongue')hartsTongueShape(b,rng,helpers,variant,compact)
+  else if(kind==='butterbur')butterburShape(b,rng,helpers,variant,compact)
+  else if(habitat==='primeval')greatFernShape(kind,b,rng,helpers,variant,compact)
   else if(habitat==='wall'||habitat==='woodland')fernShape(kind,b,rng,helpers,variant)
   else if(habitat==='verge')vergeShape(kind,b,rng,helpers,variant)
   else if(habitat==='water')marshShape(kind,b,rng,helpers,variant)

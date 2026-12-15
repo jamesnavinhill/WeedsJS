@@ -1,12 +1,12 @@
 <h1 align="center">WeedsJS</h1>
-<p align="center">Procedural grass, crops, vines and garden plants for <strong>Three.js</strong> · WebGPU &amp; WebGL 2</p>
+<p align="center">Procedural grass, crops, vines, gardens and woodland for <strong>Three.js</strong> · WebGPU &amp; WebGL 2</p>
 
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/"><img src="docs/media/open-lab.svg" width="328" alt="Launch live demo"></a>
 </p>
 
 <p align="center">
-  <a href="https://maxliebscher.github.io/WeedsJS/"><img src="docs/media/field-loop.gif" width="100%" alt="Sunflowers and barley in the wind, ripening grapes, autumn leaves, a window box, climbing roses, meadow flowers, a dandelion setting seed, a water lily opening and a ball rolling through grass"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/"><img src="docs/media/field-loop.gif" width="100%" alt="Sunflowers and barley in the wind, ripening grapes, autumn leaves, a window box, climbing roses, meadow flowers, a dandelion setting seed, giant ferns on a root crossing, a water lily opening and a ball rolling through grass"></a>
 </p>
 
 <p align="center">
@@ -21,7 +21,20 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 
 ## Plant library
 
-**76 catalog entries · 19 biomes · 16 interactive habitats**
+**82 catalog entries · 20 biomes · 17 interactive habitats**
+
+### Primeval woodland
+
+<p align="center">
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval"><img src="docs/media/root-trail.webp" width="49%" alt="Natural scale. A path passes between ostrich ferns and butterbur below an arch of roots."></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval&amp;scale=monumental"><img src="docs/media/monumental.webp" width="49%" alt="Monumental scale. Taller crowns frame the same path from the same eye height."></a>
+</p>
+
+View the [forest trail](https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval) at a 1.62 m eye height. Switch **Natural → Monumental** to enlarge the foreground plants while the camera and roots stay put. Look down from the [root ridge](https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval&view=ridge) or look up through the [leaf canopy](https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval&view=canopy&scale=monumental).
+
+Ostrich fern, royal fern and bracken form the tall layer. Butterbur catches the light on broad, folded leaves. Great horsetail grows in damp groups, and hart’s-tongue fern fills low ledges. [Plant a winding path or place individual crowns on a mesh](docs/API.md#primeval-woodland).
+
+### Meadows and gardens
 
 [![Great burnet, knapweed, red clover and oxeye daisies in the hay meadow](docs/media/hayfield.webp)](https://maxliebscher.github.io/WeedsJS/plants.html?site=hayfield)
 
@@ -76,7 +89,7 @@ Select a plant name in any habitat to inspect its geometry. At the [old gateway]
 
 ### Individual plants and patches
 
-In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 76 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
+In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 82 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
 
 ```js
 import { createPlantGeometry, getPlantData, createStandGeometry, plantCatalog } from 'weedsjs/geometry'
@@ -113,7 +126,7 @@ Open any scene below. Drag to look around, walk with **WASD** and use **Tune** t
 
 - **11 crops** · Grow maize, wheat, barley, rapeseed, sunflower, potato, sugar beet, oats, rye, flax and buckwheat. In the [maize close-up](https://maxliebscher.github.io/WeedsJS/?view=cob&maturity=65&tune=surface), raise **Maturity** to open the husk.
 - **3 vine forms** · Compare a [single arch](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=arch&growth=24&light=noon), an [in-row double arch](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=y&growth=24&light=noon) and a [transverse lyre](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=lyre&growth=24&light=noon). Alternate tilled and grassy alleys between rows.
-- **19 biomes and a flower strip** · Follow a moisture gradient from [meadow to reeds](https://maxliebscher.github.io/WeedsJS/?biome=floodplain&light=noon), cut [wheel tracks](https://maxliebscher.github.io/WeedsJS/?biome=tracks&wide) through grass or mix [hollyhocks and sage](https://maxliebscher.github.io/WeedsJS/?biome=garden&layout=edge&view=far) along a garden edge.
+- **20 biomes and a flower strip** · Follow a moisture gradient from [meadow to reeds](https://maxliebscher.github.io/WeedsJS/?biome=floodplain&light=noon), cut [wheel tracks](https://maxliebscher.github.io/WeedsJS/?biome=tracks&wide) through grass or mix [hollyhocks and sage](https://maxliebscher.github.io/WeedsJS/?biome=garden&layout=edge&view=far) along a garden edge.
 
 ## Grass in motion
 
@@ -121,7 +134,7 @@ Open any scene below. Drag to look around, walk with **WASD** and use **Tune** t
 
 Compare [Wild Meadow, Painterly and Lawn](https://maxliebscher.github.io/WeedsJS/?grass&light=noon) in the same wind. Switch clumping off to see how patches form. [Mow a strip](https://maxliebscher.github.io/WeedsJS/?strip&look=0&view=far&tune=growth) and press **Regrow** to watch the cut recover. In a game, pass a moving contact point to bend the grass underfoot.
 
-Earlier loops · [Fields and vineyards](https://raw.githubusercontent.com/maxliebscher/WeedsJS/538864c34746df720b21ff773b566e55bbe3af21/docs/media/field-loop.gif) · [Wild plants](https://raw.githubusercontent.com/maxliebscher/WeedsJS/5c34b7bf8db015abe195578842bc20dd0d61504c/docs/media/field-loop.gif) · [Seasons and ponds](https://raw.githubusercontent.com/maxliebscher/WeedsJS/d40ddaefdb1b8bb441c15f69464d3d7b088149a0/docs/media/field-loop.gif)
+Earlier loops · [Fields and vineyards](https://raw.githubusercontent.com/maxliebscher/WeedsJS/538864c34746df720b21ff773b566e55bbe3af21/docs/media/field-loop.gif) · [Wild plants](https://raw.githubusercontent.com/maxliebscher/WeedsJS/5c34b7bf8db015abe195578842bc20dd0d61504c/docs/media/field-loop.gif) · [Seasons and ponds](https://raw.githubusercontent.com/maxliebscher/WeedsJS/d40ddaefdb1b8bb441c15f69464d3d7b088149a0/docs/media/field-loop.gif) · [Formal gardens](https://raw.githubusercontent.com/maxliebscher/WeedsJS/6abe8ba78da4c17e71bfe03779187a2cdeae89f4/docs/media/field-loop.gif)
 
 ## Quick start
 
@@ -168,7 +181,7 @@ Open the URL Vite prints. The comparison lives at `/`, the plant library at `/pl
 | `npm test` | Tests placement, growth, weather, detail levels and buffer reuse. |
 | `npm run build` | Writes three standalone pages to `dist/`. Keep them together for offline navigation. |
 | `npm run check` | Exercises both backends in Chrome after building. Requires WebGPU. |
-| `npm run check:plants` | Tests all 76 entries, 16 habitats, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
+| `npm run check:plants` | Tests all 82 entries, 17 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
 | `npm run motion` | Samples brightness changes in moving grass after building. Requires Chrome with WebGPU. |
 
 ## License

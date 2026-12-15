@@ -6,6 +6,7 @@ import {inSeason,seasonName} from './seasons.js'
 import {finite,positive,unit,pigment,centroid,groundDetail,releaseGroundDetail} from './foliage.js'
 import {createGrass} from './grass.js'
 import {createWildPlant,wildPlantProfiles} from './crops.js'
+import {standDistance} from './distance.js'
 
 function profile(height,moisture,disturbance,maturity,grass,species){
   return Object.freeze({height,moisture,disturbance,maturity,grass,species:Object.freeze(species)})
@@ -23,6 +24,8 @@ export const communityProfiles=Object.freeze({
   winterEdge:profile(1.45,.31,.16,.9,.26,['teasel','thistle','dryStems']),
   pasture:profile(.125,.52,.19,.54,.064,['plantain','dandelion','whiteClover','daisy']),
   verge:profile(1.62,.35,.17,.48,.31,['mullein','chicory','wildCarrot','bugloss','yarrow']),
+  primeval:profile(1.72,.68,.107,.44,.139,
+    ['ostrichFern','royalFern','bracken','butterbur','giantHorsetail','hartsTongue']),
   woodland:profile(.82,.64,.19,.45,.185,['woodFern','yarrow']),
   wetland:profile(1.65,.57,.1,.49,.21,['cattail','yellowIris','rush','sedge'])
 })
@@ -60,7 +63,7 @@ export function createCommunity(options){
   const {moisture=p.moisture,disturbance=p.disturbance,maturity=p.maturity,height=p.height}=options
   const low=biome==='pasture',water=biome==='wetland',wood=biome==='woodland'
   const hayfield=biome==='hayfield',spring=biome==='springWood',winter=biome==='winterEdge'
-  const pond=biome==='pond'
+  const pond=biome==='pond',primeval=biome==='primeval'
   const bed=biome==='cottage',backwater=biome==='backwater',sill=biome==='windowBox'
   const {distance=low?9:17,width=sill?1.65:pond?4.2:water||backwater?2.54:2.23,cutHeight=low?.022:hayfield?.035:0,
     flowAt,depthAt,channelAt,waterLevel=0}=options
@@ -203,6 +206,24 @@ export function createCommunity(options){
       s.rush=sat(bank*ramp(.45,.72,wet)*(.1+.96*(1-a))*(1-.55*s.cattail))
       s.sedge=sat(bank*ramp(.23,.51,wet)*(1-ramp(.66,.8,wet))*(.38+.99*c))
       s.stature=.62+.52*vigor
+    }else if(primeval){
+      // A signed distance in metres keeps the centre of a route open.
+      // Wide fronds start further in than the shorter plants at the lip.
+      const verge=mass*(edgeAt?ramp(.012,.39,edge):1)
+      const grove=verge*(edgeAt?ramp(.29,1.08,edge):1)
+      const moist=ramp(.31,.67,wet),seep=ramp(.57,.86,wet)
+      const hollow=ramp(.26,.68,a),bank=ramp(.36,.72,b)
+      const sheltered=grove*(1-.64*wear)
+      s.ostrichFern=sat(sheltered*moist*(.067+.61*hollow)*(.93-.55*bank))
+      s.royalFern=sat(sheltered*seep*(.091+.56*bank)*(.52+.74*hollow))
+      s.bracken=sat(grove*(1-ramp(.55,.82,wet))*(.21+.57*(1-hollow))*(.66+.48*c))
+      s.butterbur=sat(sheltered*moist*(.048+.74*seep)*(.98-.62*hollow))
+      s.giantHorsetail=sat(verge*seep*(.051+.49*bank**2)*(.66+.54*c))
+      s.hartsTongue=sat(verge*moist*(.14+.59*ramp(.36,.73,c))*(1-.48*wear))
+      s.grass=sat(verge*(.29+.48*b)*(1-.55*s.ostrichFern-.32*s.butterbur))
+      s.stature=.51+.73*vigor+.12*(c-.5)
+      // Only a few well-watered crowns overtop the surrounding stand.
+      s.crownScale=1+.64*moist*ramp(.672,.859,.57*a+.43*c)
     }else if(wood){
       const edgeMix=edgeAt?ramp(-.10,.28,u):1
       const grove=mass*edgeMix*ramp(.27,.58,wet)
@@ -232,12 +253,12 @@ export function createCommunity(options){
     return field
   }
   const protectedRoots=[]
-  const short=low||!!lanes||spring||bed
+  const short=low||!!lanes||spring||bed||primeval
   const turf=sill?null:add(createGrass({...common,heightAt:pond&&!heightAt?()=>waterLevel:heightAt,shortRange:short,style:short?'lawn':'meadow',height:p.grass,
-    width:short?.0067:.0145,seed,root:wood||spring?0x183322:low?0x1a4423:0x263e16,
-    fresh:wood||spring?0x60863c:water||backwater?0x72933b:low?0x649a38:0x86a942,dry:low?0xb7bd50:0xd9b34d,
-    density:low?1.83:.72,distance:Math.min(distance,short?6.6:15),
-    seedHeads:low?0:.035,heightVariation:.33*variation,clumping:low?.36:.71,
+    width:short?.0067:.0145,seed,root:wood||spring||primeval?0x183322:low?0x1a4423:0x263e16,
+    fresh:wood||spring||primeval?0x60863c:water||backwater?0x72933b:low?0x649a38:0x86a942,dry:low?0xb7bd50:0xd9b34d,
+    density:low?1.83:primeval?.47:.72,distance:Math.min(distance,short?6.6:15),
+    seedHeads:low||primeval?0:.035,heightVariation:.33*variation,clumping:low?.36:.71,
     patchSize:low?1.14:2.8,clumpSize:low?.19:.45,densityAt:(x,z)=>at(x,z).grass,
     heightScaleAt(x,z){
       const size=at(x,z).scale*s.stature
@@ -255,14 +276,17 @@ export function createCommunity(options){
   for(const [i,species] of p.species.entries()){
     if(!flowers&&wildPlantProfiles[species].blooms)continue
     const descriptor=wildPlantProfiles[species]
-    const obstacle=pond||descriptor.floating?null:dominant
+    const obstacle=pond||primeval||descriptor.floating?null:dominant
+    // Capture only the earlier, larger crowns. Siblings at the bottom of
+    // the canopy can coexist. No collision checks run on moving leaves.
+    const crowns=primeval?protectedRoots.slice():null
     const lily=pond&&descriptor.lily
     const floating=pond&&descriptor.floating&&!lily
     const second=bed?rose:null
     const fixed=box?.roots[species].filter(({x,z})=>at(x,z)[species]>0&&s.scale>0)
       .map(root=>({...root,scale:root.scale*at(root.x,root.z).scale}))
-    const standAt=options.standAt??(pond||hayfield||backwater||winter||spring||bed||lanes?
-      Math.max(4.5,descriptor.mid*(quality?1.25:1.02)):false)
+    const standAt=options.standAt??(pond||hayfield||backwater||winter||spring||bed||lanes||primeval?
+      standDistance(descriptor,quality):false)
     const otherCrown=low&&i>1?protectedRoots[1]:null
     const rooted=pond&&!descriptor.floating&&!heightAt&&!options.surfaceAt
     const field=add(createWildPlant({...common,species,castShadow,seed:seed+23+113*(lily?0:i),
@@ -272,13 +296,20 @@ export function createCommunity(options){
       distance:low?Math.min(distance,7.4):distance,heightVariation:(lily?.069:low?.105:.185)*variation,
       densityAt:(x,z)=>at(x,z)[species],vigorAt:(x,z,v)=>.65*at(x,z).vigor+.35*v,
       heightScaleAt(x,z){
+        if(crowns)for(const crown of crowns){
+          const tallRush=species==='giantHorsetail'&&crown.name==='butterbur'
+          const gap=(descriptor.clearance+crown.width)*(tallRush?.971:i<4?.55:.32)
+          if(crown.field.hasRootNear(x,z,gap))return 0
+        }
         if(floating&&(firstLily?.hasRootNear(x,z,.528)||secondLily?.hasRootNear(x,z,.528)))return 0
         if(obstacle?.hasRootNear(x,z,low?(i===1?.094:.063):bed?.48:wood||spring?.19:water||backwater?.091:hayfield?.083:.132))return 0
         if(second?.hasRootNear(x,z,.34))return 0
         if(otherCrown?.hasRootNear(x,z,.066))return 0
-        return at(x,z).scale*(low?.87+.19*s.vigor:s.stature)
+        const scale=at(x,z).scale
+        return scale*(primeval&&i<4?s.stature*s.crownScale:low?.87+.19*s.vigor:s.stature)
       }
     }),descriptor.height)
+    if(primeval&&i<4)protectedRoots.push({field,name:species,width:descriptor.clearance})
     if(low&&(species==='plantain'||species==='dandelion'))protectedRoots.push(field)
     if(species==='whiteWaterLily')firstLily=field
     if(species==='yellowPondLily')secondLily=field

@@ -10,7 +10,7 @@ export function seasonName(value){
 export function inSeason(profile,season){
   if(season==='peak')return true
   if(profile.spring)return season==='spring'
-  return season!=='winter'||!(profile.annual||profile.floating)
+  return season!=='winter'||!(profile.annual||profile.floating||profile.dormant)
 }
 
 export function seasonalDrying(season){
@@ -21,6 +21,8 @@ export function winterLeaves(name,profile){
   if(profile.evergreen||name==='ivy'||name==='stonecrop'||name==='wallFern')return .88
   if(profile.basal)return .67
   if(name==='woodFern')return .49
+  if(name==='bracken')return .68
+  if(name==='ostrichFern')return .29
   if(name==='reeds'||name==='hay'||name==='dryStems')return .78
   if(name==='rush'||name==='sedge'||name==='cattail'||name==='yellowIris')return .53
   return 0

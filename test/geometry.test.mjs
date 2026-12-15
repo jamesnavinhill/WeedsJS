@@ -78,8 +78,8 @@ test('a worker can receive a hedge plan and transfer the posed garden buffers wi
   }finally{await worker.terminate()}
 })
 
-test('all 76 entries expose independent, finite and indexed detail levels',()=>{
-  assert.equal(Object.keys(plantCatalog).length,76)
+test('all 82 entries expose independent, finite and indexed detail levels',()=>{
+  assert.equal(Object.keys(plantCatalog).length,82)
   assert.ok(Object.isFrozen(plantCatalog))
   for(const [species,info] of Object.entries(plantCatalog)){
     assert.ok(Object.isFrozen(info)&&Object.isFrozen(info.lods))
@@ -138,7 +138,7 @@ test('public template ranges and maps preserve the shader inputs',()=>{
       for(const a of Object.values(raw.attributes))assert.equal(a.count,raw.attributes.position.count)
     }
   }
-  for(const name of ['tissue','vine','pad','boxHedge','yewHedge']){
+  for(const name of ['tissue','vine','pad','palmate','strap','boxHedge','yewHedge']){
     const map=getPlantMap(name)
     assert.equal(map.data.length,map.width*map.height*4)
     assert.equal(map.channels.length,4)

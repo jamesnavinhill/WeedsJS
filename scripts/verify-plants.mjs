@@ -81,8 +81,8 @@ try{
   assert.ok(sample.includes('houseVine')&&!sample.includes('[0.02,2.85]'))
   await p.click('#dismiss');await p.click('#reset');await p.click('#edit')
 
-  assert.equal(await p.locator('#habitat option').count(),16)
-  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','formal','springWood','winterEdge']){
+  assert.equal(await p.locator('#habitat option').count(),17)
+  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','formal','primeval','springWood','winterEdge']){
     await p.selectOption('#habitat',name)
     const view=await shot(name)
     assert.equal(view.site,name)
@@ -118,6 +118,30 @@ try{
       assert.equal(summer.season,'summer')
       await p.selectOption('#season','spring')
       const restored=await idle()
+      assert.equal(restored.triangles,view.triangles)
+    }
+    if(name==='primeval'){
+      assert.equal(view.view,'trail')
+      assert.equal(view.scale,'natural')
+      assert.equal(await p.locator('#links a').count(),6)
+      const planted=view.planted
+      await p.selectOption('#scale','monumental')
+      const taller=await shot('woodland-monumental')
+      assert.equal(taller.planted,planted)
+      assert.equal(taller.range,view.range)
+      assert.equal(taller.scale,'monumental')
+      for(const v of ['ridge','shelter','canopy','trail']){
+        await p.selectOption('#forestView',v)
+        const d=await shot('woodland-'+v)
+        assert.equal(d.view,v)
+        assert.equal(d.planted,planted)
+      }
+      await p.selectOption('#season','winter')
+      assert.ok(+(await shot('woodland-winter')).triangles<+taller.triangles)
+      await p.selectOption('#season','peak')
+      await p.selectOption('#scale','natural')
+      const restored=await idle()
+      assert.equal(restored.planted,planted)
       assert.equal(restored.triangles,view.triangles)
     }
     if(name==='formal'){
@@ -219,13 +243,21 @@ try{
   await shot('narrow-pasture')
   await p.selectOption('#habitat','formal')
   await p.selectOption('#gardenView','above')
+  const fitsScreen=async()=>{
+    assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('button,select,input')].filter(e=>{
+      const b=e.getBoundingClientRect()
+      return b.width&&(b.x<-.5||b.right>innerWidth+.5||b.bottom>innerHeight+.5)
+    }).map(e=>e.id||e.textContent)),[])
+  }
   await shot('narrow-formal')
-  assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('button,select,input')].filter(e=>{
-    const b=e.getBoundingClientRect()
-    return b.width&&(b.x<-.5||b.right>innerWidth+.5||b.bottom>innerHeight+.5)
-  }).map(e=>e.id||e.textContent)),[])
+  await fitsScreen()
+  await p.selectOption('#habitat','primeval')
+  const compact=await shot('narrow-woodland')
+  assert.equal(compact.scale,'natural')
+  assert.ok(+compact.triangles<900000)
+  await fitsScreen()
   assert.deepEqual(errors,[])
-  console.log(backend+' · 16 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
+  console.log(backend+' · 17 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
 }finally{
   await browser.close()
 }

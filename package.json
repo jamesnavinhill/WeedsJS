@@ -1,7 +1,7 @@
 {
   "name": "weedsjs",
-  "version": "0.17.0",
-  "description": "Procedural grass, row crops, vineyards and wildflower habitats for Three.js and WebGPU.",
+  "version": "0.18.0",
+  "description": "Procedural grass, crops, vineyards, gardens and woodland for Three.js and WebGPU.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

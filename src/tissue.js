@@ -1,10 +1,14 @@
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter} from 'three/webgpu'
-import {dot,smoothstep,texture,vec2,vec3,vec4} from 'three/tsl'
+import {dot,frontFacing,smoothstep,texture,vec2,vec3,vec4} from 'three/tsl'
 import {centroid} from './foliage.js'
 import {floretPixels} from './sunflower.js'
 import {padPixels} from './aquatics.js'
+import {palmatePixels} from './butterbur.js'
+import {strapPixels} from './harts-tongue.js'
 
 const florets={name:'Sunflower florets, veins and rays',pixels:floretPixels,users:0}
+const straps={name:"Hart's-tongue veins and sori",pixels:strapPixels,users:0}
+const parasols={name:'Palmate veins',pixels:palmatePixels,users:0}
 const pads={name:'Floating leaves',pixels:padPixels,users:0}
 function detailMap(source){
   const {data,width:n}=source.pixels()
@@ -26,6 +30,22 @@ function surfaceMap(material,organ,source=florets){
   }
   material.addEventListener('dispose',release)
   return texture(source.map,centroid(vec2(organ.z.mul(.5).add(.5),organ.y)))
+}
+
+export function attachStrapDetail(material,organ){
+  const detail=surfaceMap(material,organ,straps)
+  const relief=detail.g.sub(.5).mul(1.34)
+  const stripes=frontFacing.select(0,detail.b)
+  const color=vec3(.39,-.67,-.62).mul(stripes)
+  material.colorNode=material.colorNode.mul(color.add(detail.a.mul(.092)).add(relief).add(1))
+}
+
+export function attachPalmateDetail(material,organ){
+  const detail=surfaceMap(material,organ,parasols)
+  const leaf=centroid(organ.x.equal(1).select(1,0))
+  const relief=detail.g.sub(.5).mul(1.37).add(detail.b.sub(.5).mul(.229))
+  const edge=detail.a.mul(.24).add(detail.r.mul(.19))
+  material.colorNode=material.colorNode.mul(vec3(.92,.56,-.1).mul(edge).add(relief).mul(leaf).add(1))
 }
 
 export function attachPadDetail(material,organ){

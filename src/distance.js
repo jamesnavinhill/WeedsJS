@@ -5,6 +5,14 @@ const V=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 const up=V(0,1,0)
 const {clamp}=MathUtils
 
+// Large fern crowns carry many small leaflets. Start their stand while
+// the last tier of leaflets is folding away, before it leaves gaps.
+export function standDistance(profile,quality){
+  const woodland=profile.habitat==='primeval'
+  const ratio=woodland?(quality===0?.73:.94):(quality===0?1.02:1.25)
+  return Math.max(4.5,profile.mid*ratio)
+}
+
 // Group by organ first. Farthest-point seeds preserve outlying heads and
 // leave the gaps between spikes open. Nothing depends on the camera or time.
 function lobes(points,limit,tolerance,vertical=false){
@@ -66,8 +74,9 @@ function measure(points,kind){
 // Opaque folded masses, in model space. Keeping the same organ IDs makes the
 // reduced mesh respond to the same cut, growth, fruit and dormancy controls.
 export function standShape(name,profile,source,variant,seed=0){
-  if(profile.pads){
-    // Retain every open seam and the water gap between leaves.
+  if(profile.pads||profile.habitat==='primeval'){
+    // Preserve the seams in a lily pad, the arches of each frond and the
+    // positions of leaves that define the outer edge of a crown.
     const simple=plantShape(name,variant,seed,true)
     const a=simple.attributes.hinge
     for(let i=0;i<a.count;i++)a.setW(i,-1)

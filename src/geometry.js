@@ -13,6 +13,8 @@ import {vineTemplate,vineyardProfile,vineyardLayout,vinePixels,fixingX,run} from
 import {climberShape} from './climbing.js'
 import {floretPixels} from './sunflower.js'
 import {padPixels} from './aquatics.js'
+import {palmatePixels} from './butterbur.js'
+import {strapPixels} from './harts-tongue.js'
 import {hedgeProfiles} from './hedge-plan.js'
 import {hedgeShape,hedgePixels} from './hedge-shape.js'
 export {hedgeProfiles,getHedgePlan} from './hedge-plan.js'
@@ -33,7 +35,8 @@ function register(species,profile,group,variants=3){
   const label=profile.label??names[species]??species[0].toUpperCase()+species.slice(1)
   const distances=grass?[11,6.2]:vine?[5.08,1.52]:[profile.mid,profile.detail]
   if(lods===extra)distances.push(species==='maize'?1.82:1.94)
-  const materialMap=group==='hedge'?species:vine?'vine':profile.pads&&species!=='pondweed'?'pad':group==='understory'||Object.hasOwn(wildPlantProfiles,species)||
+  const materialMap=group==='hedge'?species:vine?'vine':species==='butterbur'?'palmate':
+    species==='hartsTongue'?'strap':profile.pads&&species!=='pondweed'?'pad':group==='understory'||Object.hasOwn(wildPlantProfiles,species)||
     ['sunflower','flax','buckwheat','potato','beet'].includes(species)?'tissue':null
   registry[species]=Object.freeze({species,label,group,variants,lods,distances:Object.freeze(distances),
     height:profile.height,materialMap,profile,stand:!!profile.standAt||Object.hasOwn(wildPlantProfiles,species)||group==='understory'})
@@ -60,6 +63,8 @@ const hedgeChannels=['leaf depth','new growth','fold','leaf edge']
 const dataMaps={
   boxHedge:{channels:hedgeChannels,wrap:'repeat',generate:()=>hedgePixels(false)},
   yewHedge:{channels:hedgeChannels,wrap:'repeat',generate:()=>hedgePixels(true)},
+  strap:{channels:['veins','rib relief','underside sori','leaf edge'],wrap:'clamp',generate:strapPixels},
+  palmate:{channels:['veins','rib relief','mottling','leaf edge'],wrap:'clamp',generate:palmatePixels},
   pad:{channels:['flecks','radial veins','petal folds','leaf rim'],wrap:'clamp',generate:padPixels},
   tissue:{channels:['floret relief','leaf veins','petal folds','pollen'],wrap:'clamp',generate:floretPixels},
   vine:{channels:['leaf ribs','tissue grain','reserved','bark'],wrap:'repeat',generate:vinePixels}
@@ -194,7 +199,7 @@ function herbPose(s){
     const rise=scale*stage*(1-drought*.09)
     p.x*=width;p.z*=width;p.y*=rise
     joint.x*=width;joint.z*=width;joint.y*=rise
-    if((part===1||part===9)&&!info.profile.floating)p.y-=t*t*open*(drought*.082+wetness*.025)*height*stage*(basal?.12:1)
+    if((part===1||part===9)&&!info.profile.floating)p.y-=t*t*open*(drought*.082+wetness*.025)*height*stage*(info.profile.leafLoad??(basal?.12:1))
     n.y*=width/Math.max(.00001,rise)
     const leafy=name==='potato'||name==='beet'
     const cure=flowering||info.profile.blooms!==undefined

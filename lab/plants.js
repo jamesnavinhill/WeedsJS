@@ -16,6 +16,8 @@ function option(id,key){
   return el.value
 }
 let view=option('#gardenView','view'),tier=option('#tier','tier')
+let forestView=option('#forestView','view'),scale=option('#scale','scale')
+const forest=()=>!species&&site==='primeval'
 let shape=option('#shape','shape'),bloom=option('#bloom','bloom')
 const formal=()=>!species&&site==='formal'
 const hedging=()=>plantCatalog[species]?.group==='hedge'
@@ -51,7 +53,7 @@ const catalogs=[
   ['Clipped hedges','hedge'],['River bank','bank'],['Floating','floating'],['Pond surface','pond'],['Shallow water','shallows'],
   ['Spring woodland','spring'],['Dry stems','dried'],
   ['Pasture','pasture'],['Climbers','climber'],['Masonry','wall'],['Field margins','verge'],
-  ['Woodland','woodland'],['Wetland','water'],['Grass','grass'],['Tall grasses','tall'],
+  ['Primeval woodland','primeval'],['Woodland','woodland'],['Wetland','water'],['Grass','grass'],['Tall grasses','tall'],
   ['Crops','crop'],['Vineyard','vineyard'],['Wildflowers','flower'],['Understory','understory']
 ]
 const list=[]
@@ -95,6 +97,9 @@ function labels(){
   $('#shape').hidden=!hedging()
   $('#bloom').hidden=!formal()&&species!=='climbingRose'
   $('#gardenControls').hidden=$('#gardenCost').hidden=!formal()
+  $('#forestControls').hidden=!forest()
+  if(forest()){data.view=forestView;data.scale=scale}
+  else delete data.scale
   $('#wide').hidden=!!species||!habitats[site].wide
   select('#wide',wide)
   label('#wide',wide?'Close view':'Wide view')
@@ -120,6 +125,10 @@ function url(){
   p.set('site',site)
   if(species){p.set('species',species);p.set('lod',lod);p.set('variant',variant)}
   if(formal()){p.set('view',view);p.set('tier',tier)}
+  if(site==='primeval'){
+    if(forestView!=='trail')p.set('view',forestView)
+    if(scale!=='natural')p.set('scale',scale)
+  }
   if(hedging())p.set('shape',shape)
   if(formal()||species==='climbingRose')p.set('bloom',bloom)
   if(pause)p.set('pause','')
@@ -156,10 +165,10 @@ function prepare(reset=true){
     variant%=info.variants
   }
   const next=species?buildSpecimen(species,speciesOptions()):buildHabitat(site,
-    {age,quality,seed:seed||habitats[site].seed,growth,cut:cutHeight(),path,season,fruit,tier,bloom})
+    {age,quality,seed:seed||habitats[site].seed,growth,cut:cutHeight(),path,season,fruit,tier,bloom,scale})
   world?.dispose();world=next
   scene.add(world.group)
-  if(reset)display.setup(species??site,quality,$('#light').value,world.mesh,view)
+  if(reset)display.setup(species??site,quality,$('#light').value,world.mesh,forest()?forestView:view)
   else if(species)display.frameSpecimen(world.mesh)
   if(reset&&wide)display.distance(true)
   if(species){
@@ -200,7 +209,8 @@ function prepare(reset=true){
   $('#snippet').hidden=true
   hideGuide();labels();url()
   data.site=site;data.species=species??'';data.lod=species?lod:formal()?tier:'auto'
-  if(!formal())for(const key of ['plantTriangles','plantBytes','plantDraws','view'])delete data[key]
+  if(!formal())for(const key of ['plantTriangles','plantBytes','plantDraws'])delete data[key]
+  if(!formal()&&!forest())delete data.view
   data.planted=String(1+Number(data.planted||0))
   request(true)
 }
@@ -296,6 +306,15 @@ $('#wide').onclick=()=>{
 }
 $('#light').onchange=e=>{display.light(e.target.value);url();request(true)}
 $('#quality').onchange=e=>{quality=Number(e.target.value);prepare()}
+$('#scale').onchange=e=>{
+  scale=e.target.value;world.setScale(scale)
+  labels();url();request(true)
+}
+$('#forestView').onchange=e=>{
+  forestView=e.target.value
+  display.setup('primeval',quality,$('#light').value,null,forestView)
+  labels();url();request(true)
+}
 $('#gardenView').onchange=e=>{
   view=e.target.value
   display.setup('formal',quality,$('#light').value,null,view)

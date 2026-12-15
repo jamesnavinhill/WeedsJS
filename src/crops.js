@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {standShape} from './distance.js'
+import {standShape,standDistance} from './distance.js'
 import {placedRoots,surfaceReader} from './surface.js'
 import {inSeason,winterLeaves,winterFruit} from './seasons.js'
 import {
@@ -9,11 +9,14 @@ import {
 import {cellSeed,finite,positive,unit,fieldState,gustNode,centroid,pigment,maps,LeafMaterial,groundDetail,releaseGroundDetail} from './foliage.js'
 import {plantShape,cropProfiles,understoryProfiles} from './plants.js'
 import {tallGrassProfiles} from './stems.js'
-import {attachSunflowerDetail,attachLeafDetail,attachPadDetail} from './tissue.js'
+import {attachSunflowerDetail,attachLeafDetail,attachPadDetail,attachPalmateDetail,attachStrapDetail} from './tissue.js'
 import {wildPlantProfiles} from './species.js'
 export {cropProfiles,tallGrassProfiles,understoryProfiles,wildPlantProfiles}
 
 const tileSize=2.5
+// The per-root blend extends 0.69 bands on either side of a centre
+// offset by at most 0.3. Keep the two draws inside the outer thresholds.
+const blendWidth=.69,blendJitter=.6
 // Keep root crowns apart without simulating leaf collisions. This is the
 // protected diameter in meters. Fine foliage can still interlock above it.
 const rootGap={maize:.115,wheat:.017,barley:.019,rapeseed:.054,sunflower:.238,
@@ -126,14 +129,26 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
     form=vec3(xz.x,form.y.add(reach.mul(lift)),xz.y)
     surface=vec3(face.x,surface.y.mul(spread),face.y)
   }
-  let pos=mix(anchor,mix(hinge.xyz,form,emerge),level)
+  // Lobes along a fern blade have anchors on the open leaf. First fold
+  // those lobes into the margin, then apply growth to the whole blade.
+  const forest=profile.habitat==='primeval'
+  let pos=forest?mix(hinge.xyz,mix(anchor,form,level),emerge):mix(anchor,mix(hinge.xyz,form,emerge),level)
+  let motion=level
   if(standAt){
     // Gently narrow both layers around their attachments. Stagger the
     // change by plant, so a moving camera never crosses a line of pops.
-    const blend=smoothstep(standAt-band*.69,standAt+band*.69,range.add(individual.mul(band*.6)))
-    const width=hinge.w.lessThan(0).select(smoothstep(0,.84,blend),float(1).sub(smoothstep(.16,1,blend)))
-    const lateral=mix(hinge.xz,pos.xz,width)
-    pos=vec3(lateral.x,pos.y,lateral.y)
+    const blend=smoothstep(standAt-band*blendWidth,standAt+band*blendWidth,range.add(individual.mul(band*blendJitter)))
+    // A broad leaf loses projected area on two axes at once. Let the
+    // new fan fill its footprint before the old one closes to the stem.
+    const handoff=name==='butterbur'?.526:name==='giantHorsetail'?.638:forest?.773:.84
+    const width=hinge.w.lessThan(0).select(smoothstep(0,handoff,blend),float(1).sub(smoothstep(1-handoff,1,blend)))
+    if(forest){
+      pos=mix(hinge.xyz,pos,width)
+      motion=level.mul(width)
+    }else{
+      const lateral=mix(hinge.xz,pos.xz,width)
+      pos=vec3(lateral.x,pos.y,lateral.y)
+    }
   }
   // A trailing shoot is exposed to the sky even below the soil line.
   const f=(profile.hanging?length(pos):pos.y).div(profile.height).saturate()
@@ -156,7 +171,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   // A cantilever profile keeps the stem planted. Extra movement starts at
   // the leaf attachment, so gusts don't detach grain, silks or flowers.
   const wave=sin(u.time.mul(3.54).add(habit.w.mul(6.28)).add(birth.mul(13)).sub(t.mul(2.4)))
-  const blade=t.mul(t).mul(leaf).mul(emerge).mul(level).mul(basal?.12:1)
+  const blade=t.mul(t).mul(leaf).mul(emerge).mul(motion).mul(profile.leafLoad??(basal?.12:1))
   const droop=blade.mul(stress.mul(.082).add(u.wet.mul(.025))
     .add(wave.mul(wind.clamp(-1,1)).mul(u.gusts).mul(.031).mul(float(1).sub(far))))
   const radial=rotate(pos.xz).mul(width)
@@ -183,7 +198,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   let n=rotated.add(slope.mul(surface.y))
   if(onSlope)n=n.sub(incline.mul(skirt).mul(surface.y))
   const ny=surface.y.sub(dot(rotated,slope))
-  const blend=mix(maize||sunflower?.24:rape?.46:.53,1.76,far).add(kind.equal(5).select(.85,0))
+  const blend=mix(forest?.117:maize||sunflower?.24:rape?.46:.53,forest?.88:1.76,far).add(kind.equal(5).select(.85,0))
   const liftNormal=currant?kind.equal(4).select(mix(.035,blend,far),blend):blend
   const normal=vec3(n.x,ny.add(liftNormal),n.y)
   m.normalNode=normalize(centroid(transformNormalToView(normal)))
@@ -262,6 +277,8 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   m.colorNode=centroid(albedo).mul(detailColor.mul(filter).mul(uv.z).add(1))
   if(sunflower)attachSunflowerDetail(m,organ,age,stage)
   if(profile.pads&&name!=='pondweed')attachPadDetail(m,organ)
+  else if(name==='hartsTongue')attachStrapDetail(m,organ)
+  else if(name==='butterbur')attachPalmateDetail(m,organ)
   else if(understory||leafy||ivory||blue)attachLeafDetail(m,organ)
   if(name==='hollyhock'){
     const throat=centroid(vec2(t,kind.equal(3).and(green.w.greaterThan(.7)).select(1,0)))
@@ -334,8 +351,8 @@ export function createWildPlant(options={}){
   const species=options.species??'dandelion'
   if(!Object.hasOwn(wildPlantProfiles,species))throw new RangeError('Unknown wild plant')
   const profile=wildPlantProfiles[species]
-  const reduced=['pond','shallows','hayfield','bulbs','window','dried','spring','floating','bank','border'].includes(profile.habitat)
-  const standAt=reduced?Math.max(4.5,profile.mid*(options.quality===0?1.02:1.25)):false
+  const reduced=['pond','shallows','hayfield','bulbs','window','dried','spring','floating','bank','border','primeval'].includes(profile.habitat)
+  const standAt=reduced?standDistance(profile,options.quality):false
   return createStand(species,profile,{heightVariation:profile.basal?.125:.18,jitter:1,
     maturity:.46,standAt,distance:profile.basal&&profile.habitat==='pasture'?7.5:profile.habitat==='wall'?9:17,...options})
 }
@@ -398,6 +415,9 @@ function createStand(species,profile,options){
   if(standAt&&!understory)throw new RangeError('standAt requires a wild or understory species')
   const band=Math.min(1.45,standAt*.2)
   const reduced=standAt&&standAt-band<distance
+  const outer=(standAt+band)**2,inner=(standAt-band)**2
+  const stagger=profile.habitat==='primeval'?band*blendJitter:0
+  const overlap=stagger?band*blendWidth+.001:band
   const material=cropMaterial(species,profile,u,detail,mid,close,wide,options.prefilter!==false,!!surface&&!profile.floating,reduced?standAt:0,band)
   const templates=Array.from({length:3},(_,i)=>plantShape(species,i))
   const silhouettes=reduced?templates.map((t,i)=>standShape(species,profile,t,i)):[]
@@ -708,9 +728,13 @@ function createStand(species,profile,options){
         const variant=batches[id]
         const above=Math.max(0,eye.y-h-u.height.value)
         const range2=d2+above*above
-        if(reduced&&range2>=(standAt-band)**2){
-          include(distant[id],array,k,size)
-          if(range2>=(standAt+band)**2)continue
+        if(reduced&&range2>=inner){
+          if(range2>=outer){include(distant[id],array,k,size);continue}
+          // Skip the hidden half of a woodland pair once the fronds
+          // have folded into their stems. Both draws still overlap.
+          const center=standAt-(array[k+7]-.5)*stagger
+          if(range2>=(center-overlap)**2)include(distant[id],array,k,size)
+          if(range2>=(center+overlap)**2)continue
         }
         let level=range2<(detail+.002)**2?2:range2<(mid+.002)**2?1:0
         if(close&&level===2){

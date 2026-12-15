@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>WeedsJS · Plant library</title>
-<meta name="description" content="Walk through sixteen planted habitats, compare a rose arch and clipped hedges at four detail levels and inspect every species.">
+<meta name="description" content="Explore seventeen habitats, from a mossy root crossing to a rose arch. Inspect every species and compare detail levels.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2311261d'/%3E%3Cpath fill='%23dbee99' d='M14 26Q12 16 6 11Q12 12 16 20Q16 10 23 5Q19 13 19 21Q22 15 28 14Q23 18 21 26Z'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--glass:#132019eb;--ink:#f7f7e9;--muted:#e4e6d9;--lime:#e2f2ac;--stroke:#ecffdf38;--pad:clamp(18px,3vw,46px)}
@@ -184,6 +184,10 @@ body.editing #guides circle{r:10px}
       <select id="shape" aria-label="Clipped form" hidden><option value="hedge">Hedge</option><option value="ball">Ball</option><option value="cone">Cone</option></select>
       <button id="wide" aria-pressed="false" hidden>Wide view</button>
       <button id="harvest" hidden>Harvest</button>
+    </div>
+    <div class="actions conditions" id="forestControls" hidden>
+      <select id="forestView" aria-label="Woodland view"><option value="trail">Forest trail</option><option value="ridge">Root ridge</option><option value="shelter">Fern hollow</option><option value="canopy">Leaf canopy</option></select>
+      <select id="scale" aria-label="Plant scale"><option value="natural">Natural</option><option value="monumental">Monumental</option></select>
     </div>
     <div class="actions conditions" id="gardenControls" hidden>
       <select id="gardenView" aria-label="Garden view"><option value="garden">Garden</option><option value="gate">Close-up</option><option value="above">Overhead</option></select>

@@ -2,7 +2,7 @@
 
 [Field lab](https://maxliebscher.github.io/WeedsJS/) · [Plant library](https://maxliebscher.github.io/WeedsJS/plants.html) · [Quick start](../README.md#quick-start) · [Light study](https://maxliebscher.github.io/WeedsJS/example.html)
 
-[Plants](#individual-plant-geometry) · [Terrain](#terrain-and-fixed-roots) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Performance](#costs-and-limits)
+[Plants](#individual-plant-geometry) · [Terrain](#terrain-and-fixed-roots) · [Woodland](#primeval-woodland) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Performance](#costs-and-limits)
 
 [Individual geometry](#individual-plant-geometry) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Wall plants](#wall-plants)
 
@@ -42,6 +42,7 @@ Plants use local meters with Y pointing up. Roots default to the origin. A wall 
 | Shallow water | `arrowhead`, `floweringRush`, `marshMarigold` |
 | Spring woodland | `wildGarlic`, `woodAnemone`, `fiddlehead` |
 | Winter margins | `teasel`, `thistle`, `dryStems` |
+| Primeval woodland | `ostrichFern`, `bracken`, `royalFern`, `butterbur`, `giantHorsetail`, `hartsTongue` |
 | Low cover | `whiteClover`, `daisy`, `plantain`, `dandelion` |
 | Clipped hedges | `boxHedge`, `yewHedge` |
 | Wall climbers | `ivy`, `virginiaCreeper`, `houseVine`, `climbingRose` |
@@ -85,7 +86,7 @@ const detail = plant.material.map ? getPlantMap(plant.material.map) : null
 | `index` | Uint16 or Uint32 triangle indices. Element counts are given by `components` for the vertex channels. |
 | `bounds` | `min` and `max` triples covering only referenced vertices. Fully absent geometry has empty arrays and zero bounds. |
 
-`material` includes the color space, two-sided flag, roughness, metalness and optional detail map key. `getPlantMap('tissue')`, `getPlantMap('vine')`, `getPlantMap('boxHedge')` and `getPlantMap('yewHedge')` generate 256 × 256 linear RGBA data on demand. The 128 × 128 `pad` map packs flecks, radial veins, petal folds and the leaf rim. The returned record includes channel labels, wrap mode, dimensions and pixel bytes. These are detail masks. Use vertex colors as the base color. Cache one copy of each required map in your asset manager.
+`material` includes the color space, two-sided flag, roughness, metalness and optional detail map key. `getPlantMap('tissue')`, `getPlantMap('vine')`, `getPlantMap('boxHedge')` and `getPlantMap('yewHedge')` generate 256 × 256 linear RGBA data on demand. The 128 × 128 `pad` map packs flecks, radial veins, petal folds and the leaf rim. Two 192 × 192 maps cover the broad leaves. `palmate` packs veins, rib relief, mottling and a rim mask for butterbur. `strap` packs veins, rib relief, underside spore stripes and a rim mask for hart’s-tongue fern. For both, sample the leaf UVs with clamped edges and mipmaps. Use the blue channel of `strap` only on back faces. The returned record includes channel labels, wrap mode, dimensions and pixel bytes. These are detail masks. Use vertex colors as the base color. Cache one copy of each required map in your asset manager.
 
 ### Original template attributes
 
@@ -148,7 +149,7 @@ The two geometry calls are alternatives for a host that manages its own chunks. 
 
 `plantCatalog[key].stand` indicates a compact representation for wild plants, understory plants, clipped hedges and climbing roses. It preserves the indexed detail levels in `lods` and adds the string selector `lod: 'stand'`. The shape groups leaves, stems and flower heads separately, keeping their height, pigment and growth channels. For other species the batch helpers use `'far'` by default. Pass `lod: 'near'` or any supported level to bake the same roots at that detail.
 
-`standAt` sets the transition distance in meters for wild or understory plants. The renderer staggers a short overlap per root and narrows each layer around its attachment. Both layers share the material and weather. This can temporarily draw two forms of a root. The 30 species in the first nine groups of the [catalog](#individual-plant-geometry) use this automatically as single-species fields. Set `standAt: false` to keep the ordinary far mesh until the distance cutoff. A custom engine can choose its own switch distance and overlap using the two baked meshes.
+`standAt` sets the transition distance in meters for wild or understory plants. The renderer staggers a short overlap per root and narrows each layer around its attachment. Both layers share the material and weather. This can temporarily draw two forms of a root. The 36 species in the first ten groups of the [catalog](#individual-plant-geometry) use this automatically as single-species fields. Set `standAt: false` to keep the ordinary far mesh until the distance cutoff. A custom engine can choose its own switch distance and overlap using the two baked meshes.
 
 ## Seasonal collection
 
@@ -234,10 +235,94 @@ A cut shortens exposed stems while preserving the original basal leaves, petiole
 | [`winterEdge`](https://maxliebscher.github.io/WeedsJS/plants.html?site=winterEdge) | Dry teasel, thistle and broken grasses. Supply `edgeAt` to limit the seed stands to a verge. |
 | `pasture` | Low cover for grazing, worn paths and driveways. Omit `edgeAt` for an uninterrupted pasture. |
 | `verge` | Wild carrot, chicory, viper's bugloss, great mullein and yarrow. A signed `edgeAt` restricts the flowers to a strip of the requested `width`. |
+| [`primeval`](#primeval-woodland) | Tall ferns and butterbur on damp banks, bracken in drier gaps and smaller plants near the trail. |
 | `woodland` | Wood fern colonies on damp ground and yarrow in lighter gaps. |
 | `wetland` | Cattails, rushes, sedges and yellow flag iris. The zero contour of `edgeAt` is the bank, with negative distances on the water side. Supply `moistureAt` for an explicit moisture map. The scene owns the water surface. |
 
 `sample(x, z)` reports deterministic local weights before the individual root checks. Density, edge and moisture callbacks are sampled as tiles populate. The root checks leave room for crowns. Leaves and stems can still overlap.
+
+### Primeval woodland
+
+[Forest trail](https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval) · [Fern hollow](https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval&view=shelter) · [Root ridge](https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval&view=ridge) · [Leaf canopy](https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval&view=canopy)
+
+<p align="center">
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval&amp;species=ostrichFern"><img src="media/ostrich-fern.webp" width="32%" alt="Ostrich fern fronds above coiled fiddleheads"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval&amp;species=butterbur"><img src="media/butterbur.webp" width="32%" alt="Veins radiating across a folded butterbur leaf"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=primeval&amp;species=royalFern"><img src="media/royal-fern.webp" width="32%" alt="Copper-colored fertile fronds on a royal fern seen from above"></a>
+</p>
+
+The recipe mixes six plants and a short grass layer. A negative `edgeAt` keeps a trail clear. Small plants can approach the lip, while the four larger crowns fade in between 0.29 and 1.08 m beyond it. Use `moistureAt` for seepage and `disturbanceAt` for foot traffic. A few wet pockets support taller specimens. `sample(x, z).crownScale` reports that extra height multiplier.
+
+```js
+import { createBiome, createWildPlant } from 'weedsjs'
+
+const floor = createBiome({
+  biome: 'primeval', seed: 615, extent: 24, distance: 18,
+  edgeAt: (x, z) => Math.abs(x - 0.6 * Math.sin(z * 0.8)) - 0.55,
+  moistureAt: (x, z) => 0.62 + 0.23 * Math.cos(x * 0.7 + z * 0.2),
+  heightAt: (x, z) => 0.12 * Math.sin(x + z * 0.4)
+})
+
+// Two planting surfaces at the same XZ, one on the ground and one above it.
+const ledge = createWildPlant({
+  species: 'hartsTongue', seed: 615, standAt: 8,
+  roots: [
+    { x: 0.93, y: 0.09, z: -0.2, scale: 0.74 },
+    { x: 0.93, y: 2.67, z: -0.2, scale: 1.25, yaw: 1.36 }
+  ]
+})
+scene.add(floor.group, ledge.group)
+for (const layer of [floor, ledge]) layer.update(camera, seconds, 0.46)
+```
+
+For a scanned root with overhangs, place each plant once. Pass world-space XYZ triples in `starts`, just above the intended shelves. A short ray avoids planting on the ground far below a missed ledge. Use a Y-up parent in meters and a static scan made of ordinary meshes. The scan can have rotated or scaled child meshes.
+
+<details>
+<summary>Plant a group of ferns on a scanned mesh</summary>
+
+```js
+import { Matrix3, Raycaster, Vector3 } from 'three'
+import { createWildPlant } from 'weedsjs'
+
+function plantShelves(scan, parent, starts) {
+  scan.updateWorldMatrix(true, true)
+  const ray = new Raycaster()
+  ray.ray.direction.set(0, -1, 0)
+  ray.far = 0.6
+  const matrix = new Matrix3(), normal = new Vector3(), roots = []
+  for (const [x, y, z] of starts) {
+    ray.ray.origin.set(x, y, z)
+    const hit = ray.intersectObject(scan, true).find(h => {
+      if (!h.face) return false
+      matrix.getNormalMatrix(h.object.matrixWorld)
+      return normal.copy(h.face.normal).applyNormalMatrix(matrix).y > 0.5
+    })
+    if (hit) roots.push(parent.worldToLocal(hit.point))
+  }
+  const ferns = createWildPlant({ species: 'hartsTongue', roots })
+  parent.add(ferns.group)
+  return ferns
+}
+```
+
+Call `plantShelves(scan, scene, starts)` once. Call `update(camera, seconds, wind)` on the returned field each frame. Dispose it with the scene.
+
+</details>
+
+Use `surfaceAt` for single-valued terrain. The [lab implementation](../lab/primeval.js) uses a procedural support and fixed plant anchors. The root mesh and the **Monumental** scale switch belong to the demonstration. Call `setHeight(meters)` on a single-species layer or supply `scale` per root to control size in a host scene.
+
+The table shows triangle counts for one fully grown plant at seed 615, variant 0. The height is the profile's nominal value. The mesh bounds include the actual arch and leaf tips. The three ordinary levels share an index prefix. The stand uses a separate mesh with the same seeded habit.
+
+| Species | Height | Near | Mid | Far | Stand |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `ostrichFern` | 1.72 m | 8,768 | 5,306 | 3,006 | 630 |
+| `royalFern` | 1.82 m | 12,960 | 10,776 | 4,572 | 1,206 |
+| `bracken` | 1.49 m | 7,272 | 3,396 | 2,466 | 522 |
+| `butterbur` | 1.07 m | 3,408 | 2,712 | 2,016 | 192 |
+| `giantHorsetail` | 1.55 m | 2,695 | 1,850 | 1,124 | 262 |
+| `hartsTongue` | 0.57 m | 1,872 | 1,584 | 1,296 | 260 |
+
+In winter, royal fern, butterbur and great horsetail go dormant. Bracken and ostrich fern retain reduced, dry fronds. Hart’s-tongue fern stays green. The lab adds spring fiddleheads at selected points along the trail.
 
 ### Ponds and shallow water
 
@@ -518,7 +603,7 @@ For custom placement use `createTrackProfile({ rowSpacing: 2.25, wear: .78, alle
 
 ## Biomes
 
-`biomeProfiles` lists 19 recipes. See [ground cover and mowing](#ground-cover-and-mowing) for the twelve plant communities and the table below for the other seven field recipes.
+`biomeProfiles` lists 20 recipes. See [ground cover and mowing](#ground-cover-and-mowing) for the thirteen plant communities and the table below for the other seven field recipes.
 
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/?biome=tracks&amp;wide"><img src="media/tracks.webp" width="32%" alt="Field tracks"></a>
