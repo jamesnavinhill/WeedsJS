@@ -18,14 +18,14 @@ export function createTuning({query,rebuild,requestRender,play,collection,habita
   function defaults(vine=false){
     const type=profile===biomeProfiles.tracks?'tracks':profile===biomeProfiles.garden?'garden':
       profile===biomeProfiles.thicket?'thicket':'meadow'
-    $('#flowersName').textContent=type==='garden'?'Bed cover':'Wildflowers'
+    $('#flowersName').textContent=profile?.mix?(profile===biomeProfiles.aftermath?'Windrows':profile===biomeProfiles.palatinate?'Flower strip':'Companion crops'):type==='garden'?'Bed cover':'Wildflowers'
     $('#disturbanceName').textContent=type==='tracks'?'Wheel wear':'Soil disturbance'
-    $('#habitatNote').textContent={
+    $('#habitatNote').textContent=(profile?.note??{
       tracks:'Wheel wear opens two ruts. Grass and flowers grow down the middle.',
       garden:'Bed cover sets the density of hollyhocks and violet sage.',
       thicket:'Disturbance opens gaps in the brambles. Damp areas favor nettles.',
       meadow:'Soil moisture shifts the balance from fine grasses to reeds and cattails. Disturbance opens space for flowers.'
-    }[type]+' Release to replant.'
+    }[type])+' Release to replant.'
     for(const [id,v] of [['moisture',profile?.moisture??.43],['disturbance',profile?.disturbance??.56],
       ['maturity',crops?(vine?.88:.60):margin&&profile?profile.maturity:.50]]){
       const el=$('#'+id)
@@ -34,6 +34,9 @@ export function createTuning({query,rebuild,requestRender,play,collection,habita
     }
   }
   defaults(initialVine)
+  const cultivation=$('#cultivation')
+  cultivation.value=query.get('cultivation')??''
+  cultivation.onchange=()=>{display();rebuild()}
   const layout=$('#layout')
   layout.value=query.get('layout')==='edge'?'edge':'patches'
   layout.onchange=()=>{display();rebuild()}
@@ -152,6 +155,7 @@ export function createTuning({query,rebuild,requestRender,play,collection,habita
   $('#resetTune').onclick=()=>{
     for(const slider of sliders)slider.value=slider.defaultValue
     local=sheltered=playing=customMaturity=false
+    cultivation.value=''
     layout.value='patches'
     alleys.value='alternate'
     savedClumps=100
@@ -193,6 +197,7 @@ export function createTuning({query,rebuild,requestRender,play,collection,habita
         disturbance:value('disturbance')/100,variation:value('variation')/100
       }:crops?{
         rowSpacing:p.rowSpacing*value('row')*.01,
+        cultivation:p!==vineyardProfile&&cultivation.value||undefined,
         jitter:value('jitter')/100,
         ...(p===vineyardProfile?{wear:value('wear')/100,alleys:alleys.value}:{}),
         heightVariation:.16*value('variation')/100

@@ -26,12 +26,71 @@ const rootBed={
   sugar:view('Sugar beets',[1.698,.162,1.706],[1.485,-.014,.629],33,54,0.139),
   overhead:view('Whole bed',[.06,4.474,2.21],[0,.12,0],37)
 }
+function plot(key,title,focusViews,seed){
+  const {height,length,rowSpacing,rows,maturity,cutaway}=biomeProfiles[key]
+  const species=[...new Set(rows.flat())],views={}
+  const distance=length*.98+rowSpacing*.41
+  for(const [id,label,x,y,z,reach,elevation] of focusViews){
+    views[id]=view(label,[x-.15*reach,y+elevation,z+reach],[x,y,z],34,56)
+  }
+  views.overhead=view('Whole bed',[.16,distance,distance*.68],[0,.24*height,0],39)
+  return {title,species,views,...Object.values(views)[0],range:distance+7,shadow:length*.63,age:maturity,seed,cutaway}
+}
+
 export const harvestSites={
+  saxonGarden:plot('saxonGarden','Saxon kitchen garden',[
+    ['garden','Kitchen garden',-.17,.396,0,3.433,1.66],
+    ['roots','Roots & parsley',.416,.041,.82,1.12,.154],
+    ['kale','Cabbages',.49,.272,0,1.52,.823]
+  ],618),
+  bulbBed:plot('bulbBed','Alliums',[
+    ['onion','Onion bulbs',.02,.089,.49,.864,.194],
+    ['garlic','Garlic cloves',-1.11,.041,.49,.72,.106],
+    ['leek','Leek fans',1.14,.238,.49,1.21,.351],
+    ['chives','Chive flowers',.51,.324,0,.79,.51]
+  ],265),
+  turnipBed:plot('turnipBed','Turnips & radishes',[
+    ['turnips','May turnips',-1.71,.031,.61,.873,.104],
+    ['radishes','Radishes',-.48,-.01,.61,.875,.194],
+    ['beets','Swedes & beets',1.35,.091,.61,1.49,.18]
+  ],532),
+  heritageRoots:plot('heritageRoots','Heritage roots',[
+    ['skirret','Skirret roots',-.51,.063,.69,1.34,.174],
+    ['parsnips','Parsnips',-1.63,.036,.69,1.14,.144],
+    ['salsify','Black salsify',.58,.027,.69,1.07,.162],
+    ['horseradish','Horseradish',1.64,.15,.69,1.41,.218]
+  ],279),
+  brassicas:plot('brassicas','Brassicas',[
+    ['savoy','Savoy & red cabbage',-.61,.241,.78,1.63,.76],
+    ['curds','Cauliflower',1.45,.31,.78,1.26,.94],
+    ['sprouts','Brussels sprouts',-1.17,.469,-.78,1.226,.46],
+    ['kale','Curly kale',1.09,.444,-.78,1.46,.81]
+  ],778),
+  leafBed:plot('leafBed','Garden greens',[
+    ['chard','Chard & spinach',-.51,.217,.65,1.54,.681],
+    ['orache','Garden orache',-1.11,.77,-.67,1.34,.49],
+    ['henry','Good King Henry',1.14,.41,-.67,1.28,.52]
+  ],98),
+  saladBed:plot('saladBed','Salad rows',[
+    ['lettuce','Butterhead lettuce',.04,.111,.47,.74,.36],
+    ['endive','Curly endive',.74,.139,0,.81,.45],
+    ['corn','Corn salad',-.83,.056,.47,.42,.21]
+  ],458),
+  potHerbs:plot('potHerbs','Kitchen herbs',[
+    ['parsley','Parsley & chervil',-.52,.206,.65,1.12,.46],
+    ['dill','Dill umbels',1.32,.831,.65,.904,.31],
+    ['lovage','Lovage & coriander',.81,.778,-.55,1.95,.89]
+  ],205),
+  perennialBed:plot('perennialBed','Perennial vegetables',[
+    ['stalks','Rhubarb stalks',.01,.389,1.26,2.185,.777],
+    ['globe','Globe artichokes',.74,.824,0,1.514,.716],
+    ['spears','Asparagus spears',-1.61,.269,1.26,1.08,.354]
+  ],312),
   vegetables:{title:'Vegetable garden',species:['tomato','bellPepper','bean','cucumber','cabbage','pumpkin'],
     views:vegetables,...vegetables.summer,range:14,shadow:3.34,age:.835,seed:52},
   fruitGarden:{title:'Fruit garden',species:['strawberry','raspberry','gooseberry','blueberry','fig'],
     views:fruitGarden,...fruitGarden.patch,range:13,shadow:3.21,age:.909,seed:327},
-  rootBed:{title:'Root vegetables',species:['carrot','beetroot','potato','beet'],
+  rootBed:{cutaway:true,title:'Root vegetables',species:['carrot','beetroot','potato','beet'],
     views:rootBed,...rootBed.cross,range:10.4,shadow:2.31,age:.734,seed:151}
 }
 
@@ -207,7 +266,7 @@ function poles(plan,ground){
 }
 
 export function buildHarvest(biome,options={}){
-  const source=harvestSites[biome],cut=biome==='rootBed'&&(options.underground??true)
+  const source=harvestSites[biome],cut=source.cutaway&&(options.underground??true)
   const {age=source.age,quality=1,seed=source.seed,season,growth,fruit}=options
   const d=biomeProfiles[biome].rowSpacing,half=biomeProfiles[biome].length*.5
   function ground(x,z){

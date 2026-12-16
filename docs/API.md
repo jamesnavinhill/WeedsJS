@@ -163,14 +163,24 @@ The two geometry calls are alternatives for a host that manages its own chunks. 
 | [Vegetable garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables) | `tomato`, `bellPepper`, `bean`, `cucumber`, `pumpkin`, `cabbage` | 6.2 m | 1.24 m |
 | [Fruit garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=fruitGarden) | `strawberry`, `blueberry`, `gooseberry`, `raspberry`, `fig` | 6.6 m | 1.35 m |
 | [Root vegetables](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed) | `carrot`, `beetroot`, `potato`, `beet` | 4.24 m | 0.67 m |
+| `bulbBed` | `onion`, `garlic`, `leek`, `chives` | 3.54 m | 0.49 m |
+| `turnipBed` | `turnip` (May turnip), `swede`, `fodderBeet`, `radish`, `gardenRadish` | 4.35 m | 0.61 m |
+| `heritageRoots` | `skirret`, `parsnip`, `salsify`, `horseradish` | 4.38 m | 0.69 m |
+| `brassicas` | `savoy`, `redCabbage`, `kohlrabi`, `kale`, `cauliflower`, `brusselsSprouts` | 4.68 m | 0.78 m |
+| `leafBed` | `orache`, `chard`, `spinach`, `goodKingHenry`, `sorrel` | 4.14 m | 0.67 m |
+| `saladBed` | `lettuce`, `endive`, `cornSalad` | 2.52 m | 0.47 m |
+| `potHerbs` | `dill`, `lovage`, `chervil`, `coriander`, `caraway`, `parsley` | 3.98 m | 0.65 m |
+| `perennialBed` | `rhubarb`, `artichoke`, `asparagus` | 5.3 m | 1.26 m |
+| `saxonGarden` | `orache`, `lovage`, `leek`, `savoy`, `redCabbage`, `onion`, `turnip`, `skirret`, `parsley` | 4.8 m | 0.82 m |
 
-`createCrop` accepts any species in the table. The original eleven field crops still have their own `cropProfiles` list. Use `plantCatalog[species].profile.harvest` to choose a game action.
+`createCrop` accepts any species in the table. Find the field crops in `cropProfiles` and garden plants in `wildPlantProfiles`. Use `plantCatalog[species].profile.harvest` to choose a game action.
 
 | Action | Effect of setting `fruit` to zero |
 | --- | --- |
 | `pick` | Remove the fruit, including its attached calyx and seeds. Stems and leaves stay in place. |
-| `head` | Cut the cabbage head. The outer leaves remain. |
-| `lift` | Remove the whole carrot, beetroot, potato or sugar beet, including its crown. |
+| `head` | Cut a head, buds or upper leaves. Lower foliage remains. |
+| `cut` | Harvest the leafy shoots. The young leaves or buds at the base (organ 9) stay in place. |
+| `lift` | Lift the entire plant, including its crown and any underground organs. |
 
 ```js
 import { createBiome } from 'weedsjs'
@@ -217,13 +227,22 @@ These counts cover one pass over the plants in a default bed. The camera sits at
 | --- | ---: | ---: | ---: | ---: |
 | `vegetables`, 52 | 24 | 43,816 | 13,346 | 13,346 |
 | `fruitGarden`, 327 | 27 | 47,827 | 15,167 | 15,167 |
-| `rootBed`, 151 | 42 | 11,448 | 11,040 | 8,328 |
+| `rootBed`, 151 | 42 | 12,168 | 11,520 | 8,328 |
+| `bulbBed`, 265 | 42 | 5,238 | 5,238 | 5,238 |
+| `turnipBed`, 532 | 46 | 3,976 | 3,976 | 3,976 |
+| `heritageRoots`, 279 | 36 | 5,392 | 5,392 | 5,392 |
+| `brassicas`, 778 | 23 | 5,526 | 5,526 | 5,526 |
+| `leafBed`, 98 | 25 | 3,372 | 3,372 | 3,372 |
+| `saladBed`, 458 | 24 | 2,864 | 2,864 | 2,864 |
+| `potHerbs`, 205 | 30 | 8,356 | 8,356 | 8,356 |
+| `perennialBed`, 312 | 17 | 2,040 | 2,040 | 2,040 |
+| `saxonGarden`, 618 | 36 | 7,030 | 7,030 | 7,030 |
 
-Use `quality: 0` for Eco. Close-up and compact meshes overlap during a transition. A fixed layout limits each instance buffer to the largest group of roots sharing one variant, up to 2,048 slots per buffer. Wind alone never moves a root between batches.
+Use `quality: 0` for Eco. At this camera distance all nine smaller beds already use their compact meshes on both settings. Close-up and compact meshes overlap during a transition. A fixed layout limits each instance buffer to the largest group of roots sharing one variant, up to 2,048 slots per buffer. Wind alone never moves a root between batches.
 
 ### Below ground
 
-By default all four root crops omit the underground mesh, its map and its shader code. Enable `underground: true` only for individual root crops or the `rootBed` biome. Your scene must expose the soil face to see them. The lab opens this cutaway by default in the root bed. [Compare the closed row](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&underground=0) with [a potato cross section](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&view=tubers). `beet` is sugar beet and `beetroot` is red beet.
+By default root crops omit the underground mesh, its map and its shader code. Enable `underground: true` for a species with `harvest: 'lift'` or a bed whose profile has `cutaway: true`. In mixed beds this only adds geometry to liftable crops. Your scene must expose the soil face to see them. The lab opens this cutaway by default for beds with a visible root row. [Compare the closed row](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&underground=0) with [a potato cross section](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&view=tubers). `beet` is sugar beet and `beetroot` is red beet.
 
 For a custom renderer, organ 10 identifies roots and stolons. Organ 11 identifies tubers. The optional `material.storageMap` is `rootSkin`, a 160 × 160 RGBA mask for scars, grain, eyes and eye rims.
 
@@ -565,7 +584,7 @@ Use a lit scene. A hemisphere light, ambient light or `scene.environment` provid
   <a href="https://maxliebscher.github.io/WeedsJS/?view=cob&amp;maturity=96&amp;light=noon"><img src="media/maize.webp" width="32%" alt="Ripening maize"></a>
 </p>
 
-Use `createCrop` for any of the eleven species below. Each stand intermingles three plant shapes with a shared planting pattern and wind field. Rows run along local Z. Rotate the group around Y to change the planting direction.
+Use `createCrop` for any key in `cropProfiles`. Each stand intermingles three plant shapes with a shared planting pattern and wind field. Rows run along local Z. Rotate the group around Y to change the planting direction.
 
 ```js
 import { createCrop, createGrassWind } from 'weedsjs'
@@ -602,11 +621,78 @@ function draw(seconds, dt, stage) {
 | `flax` | 0.82 m | 16 cm | 9 cm | Blue flowers followed by round capsules |
 | `buckwheat` | 1.02 m | 25 cm | 15 cm | Pale flower clusters, red-tinged stems and angular seeds |
 
+Additional field crops are grouped by use below. Read `cropProfiles[name]` for height, planting pitch, clearance and detail thresholds in meters.
+
+| Group | Species keys |
+| --- | --- |
+| Cereals | `spelt`, `einkorn`, `emmer`, `triticale`, `millet` (proso), `foxtailMillet`, `sorghum` |
+| Pulses | `fieldBean`, `pea`, `lentil`, `lupin`, `soybean` |
+| Forage | `alfalfa`, `sainfoin`, `vetch`, `crimsonClover` |
+| Cover crops | `mustard`, `phacelia`, `oilRadish` |
+| Dye and textile plants | `woad`, `madder`, `weld`, `fullersTeasel`, `hemp` |
+| Specialty crops | `hops`, `tobacco`, `jerusalemArtichoke` |
+| Arable wildflowers and residue | `corncockle`, `charlock`, `stubble` |
+
 The read-only `cropProfiles` export contains the art-directed defaults. API distances use meters. `species` defaults to `'wheat'`. Positive `density` divides the in-row spacing. `jitter` from 0 to 1 loosens the planting lattice, with more variation along a row than across it. `heightVariation` defaults to 0.16. Both the local stand and the individual stalk influence height and ripening.
 
 Crops share `extent`, `seed`, `quality`, `distance`, `height`, `growth`, `receiveShadow`, `windDirection`, the terrain and placement callbacks, `group`, `groundColorNode`, `update`, `setHeight`, `setGrowth`, `setConditions` and `dispose` with grass. `setGrowth(0)` hides all crop geometry. At positive progress, leaves and reproductive structures unfold from their attachment points. The cut height and local mowing callback apply only to grass. Recreate a field to change the species, spacing, masks or density.
 
-Small grain and bright flowering heads can glint when their projected widths approach one pixel. Wheat, barley, oats, rye, rapeseed and buckwheat gradually blend their smallest contrasting colors toward the local canopy color. The vertex shader uses camera zoom and viewport resolution. Set `prefilter: false` on `createCrop` to skip this step for an offline renderer that already integrates many samples.
+Small grain and bright flowering heads can glint as their projected widths approach one pixel. The vertex shader uses the camera lens and viewport resolution to blend fine color variations toward the surrounding canopy. In cereals it also smooths the lighting and wet highlights of the finest awns. Grain weight increases with maturity and rain in both field and exported geometry. Set `prefilter: false` on `createCrop` to skip this step for an offline renderer that already integrates many samples.
+
+### Mixed fields
+
+```js
+import { createMixedField, createBiome } from 'weedsjs'
+
+const plot = createMixedField({
+  seed: 713, extent: 24, distance: 18, quality: 0,
+  mix: { lentil: 3, barley: 1 },
+  rowSpacing: 0.19, spacing: 0.105,
+  cultivation: { sowing: 'broadcast', gaps: 0.24, ripening: 0.7, lodging: 0.2 }
+})
+scene.add(plot.group)
+plot.update(camera, elapsedSeconds, 0.45)
+
+const harvested = createBiome({ biome: 'aftermath', seed: 713 })
+```
+
+`createMixedField` assigns each planting cell to one crop or `wildflowers` by relative weight. It shares the row spacing, jitter, seed, soil and wheel tracks. Zero weights omit a layer. In a custom mix, the first active species sets the ground tint and `flowers` scales the other weights. Use similar planting pitches together. Every active species adds its own batches. The preset for unspecified options is `medieval`. Pass `cultivation: false` for regular rows.
+
+`createBiome` also accepts these keys from `arableProfiles`.
+
+| Biome | Planting |
+| --- | --- |
+| `palatinate` | Rows of vines, tobacco, a flower strip and wheat. `flowers` adjusts strip density. At zero, wheat fills its place. |
+| `medieval` | Broadcast spelt, rye, emmer, arable flowers and corncockles |
+| `albLentils` | Lentils with oats as a support crop |
+| `cloverLey` | Alfalfa, crimson clover, sainfoin and oats |
+| `coverCrop` | Phacelia, mustard and oil radish |
+| `aftermath` | Stubble and loose straw in windrows. Set `flowers: 0` for stubble alone. |
+| `fallow` | Surviving rye mixed with vetch, teasels, charlock and wildflowers |
+
+`createCrop` and `createMixedField` accept a `cultivation` style (`broadcast`, `tramlines`, `storm`, `uneven`) or a settings object. Sowing can be `rows` or `broadcast`. Set `gaps`, `ripening` and `lodging` between 0 and 1. The angle `bearing` runs from +X toward +Z in radians. `tramlines` gives the distance between pairs of wheel tracks (0 or at least 2.8 m), `headland` the width in meters at the plot edge. Both default to zero. Replant to change the pattern. Fixed `roots` retain host placement and do not accept these settings.
+
+For placement diagnostics import `createFieldPattern` and `cultivationStyles` from `weedsjs/geometry`. Call `createFieldPattern({ ...cultivationStyles.storm, seed: 713, extent: 24 }).sample(x, z)` to read fertility, headland and wheel masks, density, height factor, maturity offset, lodging and bearing. The live mixed field's `sample(x, z)` adds the potential species and cover at that coordinate. It describes the planting before random thinning or camera culling.
+
+#### Field rendering costs
+
+Each row counts one pass over visible plants and supports, excluding the ground and shadows. The plot uses seed 713, `extent: 512` and `distance: 22`. A 55° camera with aspect 1.82 looks from `(1, h + 0.58, 5.1)` to `(0, 0.53 × h, 1.3)` where `h` is the nominal height of the recipe in meters. The layout stays fixed when quality changes. The number of visible plants varies with camera position.
+
+| Recipe | High triangles | Eco triangles | Eco draws |
+| --- | ---: | ---: | ---: |
+| `palatinate` | 464,359 | 271,453 | 29 |
+| `medieval` | 1,156,185 | 627,522 | 43 |
+| `albLentils` | 680,934 | 397,660 | 15 |
+| `cloverLey` | 892,157 | 494,052 | 34 |
+| `coverCrop` | 984,207 | 489,298 | 27 |
+| `aftermath` | 166,114 | 112,666 | 16 |
+| `fallow` | 1,159,480 | 637,098 | 45 |
+
+Regular crops use twelve floats per instance. Cultivation adds four floats for the tilt and maturity offset. Wind and surface changes reuse those buffers. For large fields, start with `quality: 0`, a view distance that fits the scene and few companion species.
+
+### Hops
+
+`createCrop({ species: 'hops' })` makes independent bines. `createHopYard({ heightAt, extent: 18 })` adds a single instanced draw for posts, load wires and vertical strings. The layout locks each row across X. Jitter varies the distance along Z. The height of each bine is limited by the actual wire above its root, including on convex slopes. A gap in planting leaves the supports intact. Tied bines stay upright even with storm damage enabled. For another renderer, `getHopPlan` from `weedsjs/geometry` returns the same post feet, pins, wire endpoints and cord ties in local meters. Pass `window: { x, z, radius }` to request complete bays around a camera.
 
 ### Keeping crowns apart
 
@@ -685,7 +771,7 @@ For custom placement use `createTrackProfile({ rowSpacing: 2.25, wear: .78, alle
 
 ## Biomes
 
-`biomeProfiles` lists 23 recipes. See [harvest](#harvest) for three garden beds, [ground cover and mowing](#ground-cover-and-mowing) for thirteen plant communities and the table below for seven field recipes.
+`biomeProfiles` lists 39 recipes. See [mixed fields](#mixed-fields) for seven arable landscapes, [harvest](#harvest) for twelve garden beds, [ground cover and mowing](#ground-cover-and-mowing) for thirteen plant communities and the table below for seven field recipes.
 
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/?biome=tracks&amp;wide"><img src="media/tracks.webp" width="32%" alt="Field tracks"></a>
@@ -890,7 +976,7 @@ Use `windExposureAt(x, z)` to sample a static shelter map during placement. For 
 
 A vineyard uses two instanced batches for supports and up to nine for the three stock shapes at three distances. The closest tier carries individual berries, leaf serrations and detailed pruning cuts. Farther away, the cluster silhouette replaces individual berries. A full biome updates several layers, each with its own detail tiers. For large areas, apply density masks and use the smallest combination of layers that supplies the silhouettes you need. The lab's comparison renders multiple independent views.
 
-Crops use a moving window of 2.5 m tiles with stable signed row and stalk identities. Each instance has 12 floats. When the view changes, the CPU culls tiles, tests conservative bounds for individual plants and gathers survivors into reusable GPU buffers by shape and detail level. With a fixed camera and height, wind and surface controls only change uniforms. The first update and large teleports can synchronously populate many rows. Reduce distance, density or quality for constrained devices. Distance is a horizontal radius. Altitude above the stand also reduces the fine detail tier. Beyond 22 m, progressively fewer broad silhouettes fill the far field. A closer tile appends newly eligible ranks without resampling the retained prefix. A fourth, very close detail tier is reserved for maize kernels and blackberry drupelets. Call `update` for the camera before each view you render.
+Crops use a moving window of 2.5 m tiles with stable signed row and stalk identities. A regular instance uses 12 floats. A field with a cultivation pattern adds four floats for a bend vector and local maturity. The CPU samples this pattern when planting a tile. When the view changes, the CPU culls tiles, tests conservative bounds for individual plants and gathers survivors into reusable GPU buffers by shape and detail level. With a fixed camera and height, wind and surface controls only change uniforms. The first update and large teleports can synchronously populate many rows. Reduce distance, density or quality for constrained devices. Distance is a horizontal radius. Altitude above the stand also reduces the fine detail tier. Beyond 22 m, progressively fewer broad silhouettes fill the far field. A closer tile appends newly eligible ranks without resampling the retained prefix. A fourth, very close detail tier is reserved for maize kernels and blackberry drupelets. Call `update` for the camera before each view you render.
 
 The **Clumps on / off** button compares the same underlying scatter and seed. A progressive best-candidate pattern is shifted, reflected and jittered per tile. At placement time, two continuous fields gather roots around curved growth centers. Each center can occupy its full cell and has its own bearing, length, width, bend and strength. Nearby tufts share part of its lean. A broad patch reduces the fine pull near its core so that intersecting clumps do not concentrate the same roots twice. Both scales taper smoothly at the outer plot boundary.
 
@@ -910,9 +996,9 @@ At the default nominal range, short grass in a border or beneath vines ends at 1
 
 ## Lab controls
 
-In the [plant library](https://maxliebscher.github.io/WeedsJS/plants.html?site=hayfield), use the habitat selector or the arrows to switch scenes. **Wide view** pulls back for a stand comparison. **Harvest** picks currants, cuts cabbage heads and clears edible crops. In the [vegetable garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables), fruit garden and root bed, tap a plant to harvest or restore it. **Regrow** or **Replant** restores the whole bed. A paused view applies the change immediately. Select **Spring** in the vineyard to reveal the bulbs. The specimen view supports links such as `?species=lavender&lod=stand` and `?species=redCurrant&maturity=65&fruit=0`.
+In the [plant library](https://maxliebscher.github.io/WeedsJS/plants.html?site=hayfield), use the habitat selector or the arrows to switch scenes. **Wide view** pulls back for a stand comparison. **Harvest** picks currants, cuts cabbage heads and clears edible crops. In all twelve [harvest beds](#harvest), tap a plant to harvest or restore it. **Regrow** or **Replant** restores the whole bed. A paused view applies the change immediately. Select **Spring** in the vineyard to reveal the bulbs. The specimen view supports links such as `?species=lavender&lod=stand` and `?species=redCurrant&maturity=65&fruit=0`.
 
-The lab starts with six panels. Use **Crops 7–12** to change sets. Each set includes six of the twelve plots, counting the vineyard. Choose **Grass** for the three grass presets or **Biomes** for the flower strip and mixed habitats. Select a plant name to fill the viewport, then **Compare all** to return. Use **Tune → Rows** for planting distance and jitter or **Tune → Surface** for weather, maturity and inspection modes. UI values use percentages. **Light study** opens the selected plant and copies all three surface values. With multiple plants visible it starts with the first one.
+The lab starts with six panels. The collection selector switches between seven sets of six plots, counting the vineyard. Open **Tune → Rows → Pattern** to switch sowing and weather damage. Under **Biomes**, choose **Farmland** for the mixed stands. Choose **Grass** for the three grass presets or **Biomes** for the flower strip and mixed habitats. Select a plant name to fill the viewport, then **Compare all** to return. Use **Tune → Rows** for planting distance and jitter or **Tune → Surface** for weather, maturity and inspection modes. UI values use percentages. **Light study** opens the selected plant and copies all three surface values. With multiple plants visible it starts with the first one.
 
 Try `?crop=barley&view=near`, `?light=cloud&wetness=95&tune=surface` or `?grass`. Drag to look around, use WASD to walk and Shift to run. The camera, wind and sun are shared. Try `?look=0&light=noon&seed=144` to open a single daylight meadow, `?even` to disable clustering or `?pause` to freeze the initial wind. Open **Tune** to change growth, cut height, mature size, scatter and wind. **Mow all** and **Mow strip** select the cut. **Regrow** runs an eight-second cycle. The lab starts at a common 4.5 cm cut for easy comparison. Try `?strip&look=0&view=far&tune=growth` for a mown path or `?shelter&look=0&tune=wind` to test shelter. High is capped at 60 FPS and Eco at 30. On High, individual daylight views of vineyards, broad-leaf row crops, gardens and thickets reuse a 1,024 × 1,024 shadow map when only wind moves. The shadow silhouette refreshes for camera, planting, light and growth changes. Fine wind motion stays out of that pass. Eco and the comparison skip plant shadow casting. The independent light study caches one shadow map while the sun stays fixed.
 

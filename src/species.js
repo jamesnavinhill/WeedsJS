@@ -1,3 +1,6 @@
+import {kitchenProfiles} from './kitchen.js'
+import {greenProfiles} from './greens.js'
+
 // Dimensions are in local meters. The spacing is a candidate pitch before
 // site masks. Each species keeps its own thinning distances and root clearance.
 function profile(label, habitat, height, pitch, clearance, flex, detail, mid, green, gold, blooms=false, traits){
@@ -18,6 +21,7 @@ function edible(label,group,height,pitch,gap,flex,detail,mid,green,ripe,traits={
 }
 
 export const produceProfiles=Object.freeze({
+  ...kitchenProfiles(edible),...greenProfiles(edible),
   tomato:edible('Tomato','vegetables',1.22,.91,.53,.144,3.08,7.36,0x458139,0x9b8a43,
     {fruitGloss:.72}),
   bellPepper:edible('Bell pepper','vegetables',.76,.66,.42,.127,2.64,6.52,0x3c813a,0x989340,

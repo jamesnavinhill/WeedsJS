@@ -1,5 +1,6 @@
-import {DataTexture,LinearFilter,LinearMipmapLinearFilter} from 'three/webgpu'
+import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three/webgpu'
 import {dot,frontFacing,fwidth,max,smoothstep,texture,vec2,vec3,vec4} from 'three/tsl'
+import {random} from './seed.js'
 import {centroid} from './foliage.js'
 import {floretPixels} from './sunflower.js'
 import {padPixels} from './aquatics.js'
@@ -9,6 +10,38 @@ import {gardenLeafPixels} from './cabbage.js'
 
 import {storagePixels} from './storage.js'
 import {producePixels} from './produce.js'
+
+// Draw dry split fibres into one small wrapping tile. The ground beneath
+// a swath remains ordinary soil. Only the raised bundles use this map.
+function strawPixels(){
+  const n=256,data=new Uint8Array(n*n*4),rng=random(511)
+  data.fill(96)
+  for(let i=0;i<1750;i++){
+    const x=rng()*n,y=rng()*n,theta=1.36*(rng()-.5)+.46*Math.cos(x*Math.PI/64)
+    const dx=Math.sin(theta),dy=Math.cos(theta),tone=108+rng()*134
+    const length=19+rng()*71,w=rng()*2.2+1
+    for(let j=0;j<length;j+=.81){
+      const t=j/length,bow=3*Math.sin(t*Math.PI+i)
+      for(let k=-1;k<=w;k++){
+        const xx=(x+dx*j+dy*(k+bow)+n)&255,yy=(y+dy*j-dx*(k+bow)+n)&255
+        data[(yy*n+xx)*4]=k<0?51:tone*(k===0?1:.77)*(.67+.33*Math.sin(t*Math.PI))
+      }
+    }
+  }
+  return {data,width:n}
+}
+const straw={name:'Split straw',pixels:strawPixels,users:0}
+export function attachStraw(material,xz){
+  straw.map??=detailMap(straw)
+  straw.map.wrapS=straw.map.wrapT=RepeatWrapping
+  straw.users++
+  material.addEventListener('dispose',function release(){
+    material.removeEventListener('dispose',release)
+    if(--straw.users===0){straw.map.dispose();straw.map=null}
+  })
+  const grain=texture(straw.map,centroid(xz.mul(.88))).r
+  material.colorNode=material.colorNode.mul(grain.mul(1.63).add(.168))
+}
 
 const produce={name:'Orchard leaf and cuticle',pixels:producePixels,users:0}
 const storage={name:'Root skin',pixels:storagePixels,users:0}
@@ -89,7 +122,7 @@ export function attachStorageDetail(material,organ){
 
 export function attachGardenLeaf(material,organ,name){
   const detail=surfaceMap(material,organ,gardenLeaf)
-  const blade=organ.x.equal(1)
+  const blade=organ.x.equal(1).or(organ.x.equal(9))
   const covered=centroid((name==='cabbage'?blade.or(organ.x.equal(2)):blade).select(1,0))
   material.colorNode=material.colorNode.mul(gardenLeafTint(name,detail).mul(covered).add(1))
 }

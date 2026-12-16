@@ -1,5 +1,6 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
+const capture=process.env.WEEDSJS_CAPTURE==='1'
 const browser=await chromium.launch({channel:'chrome'})
 try{
 const page=await browser.newPage({viewport:{width:1080,height:620}})
@@ -12,7 +13,7 @@ for(const view of ['design','near','far','debug']){
  if(view!=='design')await page.click(view==='debug'?'#debug':'[data-view='+view+']')
  await page.waitForFunction(()=>document.querySelector('canvas').dataset.loopRunning==='false')
  console.log(view,await page.locator('canvas').evaluate(c=>({...c.dataset})))
- await page.screenshot({path:'test-results/'+(process.argv[2]?'stress-':'')+view+'.jpg',quality:94})
+ if(capture)await page.screenshot({path:'test-results/'+(process.argv[2]?'stress-':'')+view+'.jpg',quality:94})
 }
 await page.click('#debug')
 const fieldCrop=async()=>{

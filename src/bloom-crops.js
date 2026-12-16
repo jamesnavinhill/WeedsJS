@@ -111,15 +111,15 @@ function angularSeed(b,center,r,mat,level,birth,anchor,h,phase=0){
   const up=vec(0,1,0),side=direction(phase),front=vec().crossVectors(up,side).normalize()
   const top=center.clone().addScaledVector(up,r*1.12)
   const bottom=center.clone().addScaledVector(up,-r*.88)
-  const ids=[b.point(top,up,mat,.9,0,1.12,anchor,level,birth,anchor)]
+  const ids=[b.point(top,up,mat,.9,0,1.12,center,level,birth,anchor)]
   for(let i=0;i<3;i++){
     const a=phase+i*TAU/3,radial=side.clone().multiplyScalar(Math.cos(a))
       .addScaledVector(front,Math.sin(a))
     ids.push(b.point(center.clone().addScaledVector(radial,r).addScaledVector(up,-r*.02),
       radial.clone().multiplyScalar(.88).addScaledVector(up,.24).normalize(),mat,.53+i*.06,
-      Math.cos(a),.9,anchor,level,birth,anchor))
+      Math.cos(a),.9,center,level,birth,anchor))
   }
-  ids.push(b.point(bottom,up.clone().negate(),mat,.1,0,.62,anchor,level,birth,anchor))
+  ids.push(b.point(bottom,up.clone().negate(),mat,.1,0,.62,center,level,birth,anchor))
   for(let i=0;i<3;i++){
     const j=(i+1)%3
     b.triangle(ids[0],ids[j+1],ids[i+1],level)
@@ -127,126 +127,135 @@ function angularSeed(b,center,r,mat,level,birth,anchor,h,phase=0){
   }
 }
 
+// A flowering spray and its triangular nut share the same node. The
+// coloured stalklets use the flower's pivot and age, so there is no
+// detached cap while a cluster opens or gives way to the seed.
 function buckHead(b,center,level,birth,anchor,size,materials,rng,h){
   const {vec,direction,across}=h
   const phase=rng()*TAU
-  // A spray of pale cups carried by one red branchlet. The four facets
-  // of each small floret stand in for its petals at field distance.
-  for(let i=0;i<5;i++){
+  function floret(i,tier){
     const a=phase+i*2.39996323
     const d=direction(a)
-    const radius=(.0162+.003*rng())*size
-    const p=center.clone().addScaledVector(d,radius*(i===0?.08:.87+.38*(i%2)))
-    p.y+=radius*(i===0?1.64:.21+.63*(i%2))
-    const n=d.clone().multiplyScalar(.34+.68*(i%2))
+    const root=tier===level?anchor:center
+    const bud=level<2&&i===1
+    const radius=(.018+.003*rng())*size*(bud?.56:i>2?.77:i?.94:1.04)
+    const n=d.clone().multiplyScalar(i===0?.37:i>2?.66:1.03)
     n.y=.94;n.normalize()
     const x=across(d),y=vec().crossVectors(n,x)
-    const sides=level===2?6:4,mat=materials.petals[i%2]
-    const k=b.point(p,n,materials.center,0,0,.7,center,level,birth,anchor)
+    const p=center.clone().addScaledVector(d,radius*(bud?1.74:i>2?1.46:i?1.17:0))
+    p.y+=radius*(i>2?1.57:i?.54:0)
+    if(i)b.thread(center,p,.0041,a+1.39,materials.throat,tier,birth,.69,center,root)
+    const sides=bud?5:tier===2&&(i===0||i>2)?15:10
+    const k=b.point(p,n,bud?materials.throat:materials.pollen,0,0,.82,center,tier,birth,root)
     for(let v=0;v<sides;v++){
       const angle=TAU*v/sides+phase
       const ray=x.clone().multiplyScalar(Math.cos(angle)).addScaledVector(y,Math.sin(angle))
-      const q=p.clone().addScaledVector(ray,radius).addScaledVector(n,radius*(.44+.18*(v%2)))
-      b.point(q,n.clone().addScaledVector(ray,-.33).normalize(),mat,1,0,.91+.11*(v%2),center,level,birth,anchor)
+      const inner=!bud&&v%(sides/5)===0
+      const length=inner?.57:1+.089*Math.sin(angle*2)
+      const q=p.clone().addScaledVector(ray,radius*length).addScaledVector(n,radius*(bud?.95:inner?.14:.43+.15*Math.cos(angle*2)))
+      b.point(q,n.clone().addScaledVector(ray,inner?-.72:-.2).normalize(),
+        materials.petals[(i+(inner?1:0))%2],1,0,inner?.73:.97,center,tier,birth,root)
     }
-    b.fan(k,sides,level)
+    b.fan(k,sides,tier)
   }
-  angularSeed(b,center,.0072*size,materials.seed,level,birth+.07,anchor,h,phase)
+  // Keep the open crown and a small furled bud from a distance. Fill
+  // out the rest of the spray only when petals span several pixels.
+  const count=level<2?5:3
+  for(let i=0;i<count;i++)floret(i,i<2?level:2)
+  angularSeed(b,center,.0091*size,materials.seed,level,birth+.057,anchor,h,phase)
 }
 
-// A broad cordate-triangular leaf. The basal notch and shoulders are built
-// into a small folded strip; no alpha texture or noisy serration is needed.
-function buckLeaf(b,base,azimuth,span,rise,width,mat,level,segments,birth,h,fold=true){
+// Arrowhead shoulders sweep back past the petiole. Both sides are folded
+// around a shallow midrib and resolve to a single tip even at field scale.
+function buckLeaf(b,base,azimuth,span,rise,width,mat,level,birth,h,anchor=base){
   const {vec,direction,across,step,pi}=h
-  const d=direction(azimuth),n=across(d),stride=fold?3:2
-  const smooth=(a,b,t)=>{const u=Math.max(0,Math.min(1,(t-a)/(b-a)));return u*u*(3-2*u)}
-  for(let j=0;j<=segments;j++){
-    const t=j/segments
-    const profile=t<.30?.12+.88*Math.sin(t/.30*pi*.5):
-      .025+.975*Math.pow(Math.max(0,1-(t-.30)/.70),1.22)
-    const breadth=width*profile
-    const p=step(base,d,span*(.58*t+.42*t*t),rise*t+.036*Math.sin(pi*t),.005*Math.sin(pi*t*1.2))
-    const dx=span*(.58+.84*t),dy=rise+.036*pi*Math.cos(pi*t)
-    const up=vec(-dy*d.x,dx,-dy*d.z).normalize()
-    const edge=n.clone().multiplyScalar(.97).addScaledVector(up,.16).normalize()
-    const face=up.clone().multiplyScalar(.97).addScaledVector(n,-.16).normalize()
-    const first=b.point(p.clone().addScaledVector(edge,-breadth*.5),face.clone().addScaledVector(edge,-.22).normalize(),
-      mat,t,-1,.78,base,level,birth,base)
-    if(stride===3){
-      const notch=(1-smooth(0,.24,t))*.20
-      const center=p.clone().addScaledVector(face,-breadth*notch)
-      b.point(center,face,mat,t,0,1.12,base,level,birth,base)
-      b.point(p.clone().addScaledVector(edge,breadth*.5),face.clone().addScaledVector(edge,.22).normalize(),
-        mat,t,1,.78,base,level,birth,base)
-    }else{
-      b.point(p.clone().addScaledVector(edge,breadth*.5),face.clone().addScaledVector(edge,.22).normalize(),
-        mat,t,1,.78,base,level,birth,base)
-    }
-    if(j)b.strip(first,stride,level)
+  const d=direction(azimuth),n=across(d),fine=level===2
+  const roll=.28*Math.cos(azimuth*2.1)
+  const arch=.026+.011*Math.sin(azimuth*3.1)
+  function point(t,s){
+    const reach=span*t
+    const r=width*.5*s
+    const slope=rise+arch*pi*Math.cos(pi*t)
+    const up=vec(-slope*d.x,span,-slope*d.z).normalize()
+    const p=step(base,d,reach,rise*t+arch*Math.sin(pi*t)+r*roll,
+      r+.009*Math.sin(pi*t+azimuth)*t)
+    p.addScaledVector(up,-Math.abs(r)*(.19+.067*Math.sin(azimuth+7*t+s)))
+    const face=up.addScaledVector(n,.29*s-roll).normalize()
+    return b.point(p,face,mat,Math.max(0,t),s,.79+.23*t+.16*(1-Math.abs(s)),base,level,birth,anchor)
+  }
+  const root=point(0,0),low=point(.258,0),high=fine?point(.627,0):low,tip=point(1,0)
+  for(const s of [-1,1]){
+    const face=(a,b1,c)=>s>0?b.triangle(a,b1,c,level):b.triangle(a,c,b1,level)
+    const heel=fine?point(-.061,.36*s):root
+    const shoulder=point(-.112+.031*Math.sin(azimuth+s),.58*s)
+    const edge=point(.183,s)
+    if(fine)face(root,heel,low)
+    face(heel,shoulder,low)
+    face(shoulder,edge,low)
+    if(fine){
+      const mid=point(.47,.68*s),nose=point(.788,.29*s)
+      face(edge,mid,low)
+      face(mid,high,low)
+      face(mid,nose,high)
+      face(nose,tip,high)
+    }else face(edge,tip,low)
   }
 }
 
 function buckwheat(b,rng,h,variant){
   const {vec,direction,step,paint,leaf}=h
-  const stem=paint(0x806344,0x915a40,.28)
-  const leafMat=paint(0x62883b,0x8e7441,.84,leaf)
-  const petals=[paint(0xf2eee4,0xe9d2c7,.92,3),paint(0xeedfd6,0xe3c4ba,.88,3)]
-  const center=paint(0xe5d0c3,0xc4a08c,.66,3)
-  const seed=paint(0x93603b,0x57351f,.28,4)
-  const root=vec(0,-.012,0),form=variant%3,heading=rng()*TAU
+  const stem=paint(0x914e40,0x953e31,.31)
+  const leafMat=paint(0x54803b,0x987040,.84,leaf)
+  const materials={
+    petals:[paint(0xf5ebdd,0xe9d2c7,.82,3),paint(0xefbdc0,0xe3c4ba,.77,3)],
+    throat:paint(0xdf9a85,0xbe7868,.71,3),
+    pollen:paint(0xd8995d,0xc58552,.56,3),
+    seed:paint(0x976343,0x5e3427,.28,4)
+  }
+  const foot=vec(0,-.012,0),form=variant%3,heading=rng()*TAU
   const lean=(rng()-.5)*.085,sideLean=(rng()-.5)*.05
   const d=direction(heading)
-  const at=t=>step(root,d,lean*t+sideLean*Math.sin(Math.PI*t),1.02*t)
-  const foot=at(0),middle=at(.47),top=at(1)
-  b.stalk([foot,middle,top],[.0072,.0048,.0022],stem,0,3,-.08,foot,foot)
-
-  const farLeaves=[.56,.79]
-  for(let i=0;i<farLeaves.length;i++){
-    const p=at(farLeaves[i]),az=heading+(i?Math.PI:0)+.82+(rng()-.5)*.25
-    buckLeaf(b,p,az,.177+.012*rng(),.033+.022*rng(),.115+.012*rng(),leafMat,0,3,
-      .07+i*.13,h,false)
+  const middle=step(foot,d,lean*.47+sideLean,.4794),top=step(foot,d,lean,1.02)
+  const at=t=>t<.47?foot.clone().lerp(middle,t/.47):middle.clone().lerp(top,(t-.47)/.53)
+  b.stalk([foot,middle,top],[.0072,.0048,.0022],stem,0,3,-.08,foot)
+  for(let i=0;i<2;i++){
+    const p=at(.56+i*.23),az=heading+(i?Math.PI:0)+.82+(rng()-.5)*.25
+    buckLeaf(b,p,az,.161+.012*rng(),.033+.022*rng(),.124+.012*rng(),leafMat,0,.07+i*.13,h)
   }
-
-  buckHead(b,top,0,.42,top,1,{petals,center,seed},rng,h)
+  buckHead(b,top,0,.42,top,1,materials,rng,h)
   const farBranch=at(.80),farDirection=direction(heading+1.12)
   const farTip=step(farBranch,farDirection,.112,.105)
-  b.thread(farBranch,farTip,.00185,heading+1.12,stem,0,.31,.34,farBranch,farBranch)
-  buckHead(b,farTip,0,.48,farTip,.88,{petals,center,seed},rng,h)
+  b.thread(farBranch,farTip,.0029,heading+2.55,stem,0,.27,.54)
+  buckHead(b,farTip,0,.48,farTip,.88,materials,rng,h)
 
   for(let i=0;i<2;i++){
-    const t=.67+.14*i,p=at(t),az=heading+(i===0?-1:1)*(.82+.22*rng()),axis=direction(az)
+    const p=at(.67+.14*i),az=heading+(i===0?-1:1)*(.82+.22*rng()),axis=direction(az)
     const tip=step(p,axis,.14+.025*rng(),.12+.05*rng())
-    b.stalk([p,tip],[.0034,.0014],stem,1,3,.22+i*.04,p,p)
+    b.thread(p,tip,.0054,az+1.57,stem,1,.22+i*.04,.59,p,p)
     for(let s=0;s<2;s++){
       const a=az+(s?Math.PI:-Math.PI*.42)+(rng()-.5)*.2
-      buckLeaf(b,p,a,.164+.023*rng(),.032+.018*rng(),.111+.014*rng(),leafMat,1,2,
-        .18+i*.055,h,false)
+      const base=s?p:p.clone().lerp(tip,.36)
+      buckLeaf(b,base,a,.133+.023*rng(),.009+.037*rng(),.093+.017*rng(),leafMat,1,.41+i*.04,h,p)
     }
-    buckHead(b,tip,1,.40+i*.035,tip,.91,{petals,center,seed},rng,h)
+    buckHead(b,tip,1,.42+i*.04,p,.91,materials,rng,h)
   }
 
-  // The mature panicle opens into loose branchlets. Small paired leaves and
-  // spaced blooms keep the seed crop airy instead of becoming a white cloud.
   for(let i=0;i<4;i++){
-    const t=.46+i*.107,p=at(t),az=heading+i*1.91+(form-1)*.17+(rng()-.5)*.24
+    const p=at(.46+i*.107),az=heading+i*1.91+(form-1)*.17+(rng()-.5)*.24
     const axis=direction(az),tip=step(p,axis,.12+.04*rng(),.11+.045*rng())
-    b.stalk([p,tip],[.0029,.00105],stem,2,3,.28+i*.025,p,p)
+    const emerge=.18+i*.025
+    b.stalk([p,tip],[.0029,.00105],stem,2,3,emerge,p,p)
     const mid=p.clone().lerp(tip,.56)
     for(const s of [-1,1]){
       const a=az+s*(.86+.18*rng())
-      buckLeaf(b,mid,a,.138+.025*rng(),.025+.025*rng(),.098+.012*rng(),leafMat,2,4,
-        .20+i*.04,h,false)
+      const base=s>0?mid:p.clone().lerp(tip,.21)
+      buckLeaf(b,base,a,.115+.025*rng(),-.015+.059*rng(),.092+.012*rng(),leafMat,2,emerge+.19,h,p)
     }
-    buckHead(b,tip,2,.46+i*.025,tip,.86,{petals,center,seed},rng,h)
-    const second=step(mid,direction(az+(rng()-.5)*1.0),.052+.02*rng(),.036+.035*rng())
-    b.thread(mid,second,.002,az+1.57,stem,2,.34,.69,tip,tip)
-    buckHead(b,second,2,.49+i*.025,second,.65,{petals,center,seed},rng,h)
+    buckHead(b,tip,2,.46+i*.025,p,.86,materials,rng,h)
   }
-  // Close-only folds sharpen the basal notch and raise the midrib on the two
-  // largest leaves without adding a field of tiny veins.
   for(let i=0;i<2;i++){
     const p=at(.20+i*.22),az=heading+i*Math.PI+.72
-    buckLeaf(b,p,az,.18,.04,.128,leafMat,2,5,.075+i*.09,h,true)
+    buckLeaf(b,p,az,.18,.04,.14,leafMat,2,.075+i*.09,h)
   }
 }
 

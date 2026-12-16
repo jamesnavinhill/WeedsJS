@@ -1,7 +1,8 @@
+import {cropSets,families} from './crop-sets.js'
 import * as T from 'three/webgpu'
 import {positionLocal} from 'three/tsl'
 import {labBackdrop} from './horizon.js'
-import {createGrass,createCrop,cropProfiles,createBiome,biomeProfiles,vineyardProfile,vineyardLayout} from 'weedsjs'
+import {createGrass,createCrop,createHopYard,cropProfiles,createBiome,biomeProfiles,arableProfiles,vineyardProfile,vineyardLayout} from 'weedsjs'
 import {labHeight,flowerStrip,vineRows,locateEar,locateSunflower,locateBloom,observationRow} from './plots.js'
 import {createTuning} from './tuning.js'
 import {controls} from './controls.js'
@@ -12,7 +13,9 @@ const $=s=>document.querySelector(s), query=new URLSearchParams(location.search)
 const wide=query.has('wide')
 const heightAt=wide?(x,z)=>.60*Math.sin(.28*x+.125*z)+.27*Math.cos(.32*z-.16*x)
   -.0045*Math.max(0,Math.hypot(x,z)-36)**2:labHeight
-const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:query.has('gl')})
+const bench=query.has('bench')
+const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:query.has('gl'),trackTimestamp:bench})
+let timingPending=false
 const canvas=renderer.domElement, data=canvas.dataset
 $('main').append(canvas)
 await renderer.init()
@@ -26,17 +29,19 @@ const seed=Number(query.get('seed')??713)
 const training=$('#training')
 training.value=['y','lyre'].includes(query.get('training'))?query.get('training'):'arch'
 training.onchange=()=>{tuning.selectPlot(habitat,true);rebuild();frameView(true)}
-// Keep only six live worlds. Both sets use the same camera and sliders.
-const cropSets=[['maize','wheat','barley','rapeseed','sunflower','vineyard'],
-  ['potato','beet','oats','rye','flax','buckwheat']]
-const cropLabels={maize:'Maize',wheat:'Wheat',barley:'Barley',rapeseed:'Rapeseed',sunflower:'Sunflowers',
-  vineyard:'Vineyard',potato:'Potatoes',beet:'Sugar beet',oats:'Oats',rye:'Rye',flax:'Flax',buckwheat:'Buckwheat'}
-let page=Number(query.get('view')!=='cob'&&(cropSets[1].includes(query.get('crop'))||
-  !query.has('crop')&&query.get('crops')==='2'))
+const cropLabels=Object.fromEntries(Object.entries(cropProfiles).map(([k,p])=>
+  [k,p.label??k[0].toUpperCase()+k.slice(1)]))
+Object.assign(cropLabels,{vineyard:'Vineyard',potato:'Potatoes',beet:'Sugar beet',sunflower:'Sunflowers',
+  jerusalemArtichoke:'Sunchoke',foxtailMillet:'Foxtail millet',stubble:'Stubble'})
+for(const [i,title] of families.entries())$('#cropPage').add(new Option(title,String(i+1)))
+let page=cropSets.findIndex(keys=>keys.includes(query.get('crop')))
+if(page<0)page=cropSets[+query.get('crops')-1]?+query.get('crops')-1:0
+if(query.get('view')==='cob')page=0
 let species=cropSets[page]
 const biomes={margin:'Flower strip',meadow:'Summer meadow',dry:'Dry grassland',floodplain:'Floodplain',reeds:'Reed bed',
   thicket:'Bramble edge',tracks:'Field tracks',garden:'Cottage garden'}
-let habitat=Object.hasOwn(biomes,query.get('biome'))?query.get('biome'):'margin'
+const farm=key=>Object.hasOwn(arableProfiles,key)
+let habitat=Object.hasOwn(biomes,query.get('biome'))||farm(query.get('biome'))?query.get('biome'):'margin'
 const names={grass:['Wild Meadow','Painterly','Lawn'],crops:species.map(key=>cropLabels[key]),margin:['Flower strip']}
 let collection=['look','grass','strip','even','clump','clumping'].some(k=>query.has(k))&&!query.has('crop')?'grass':'crops'
 if(query.has('margin')||query.has('biome'))collection='margin'
@@ -64,6 +69,15 @@ function frameView(instant=false){
   const near=view==='near',far=view==='far'
   const custom=(camera,target)=>nav.view({camera,target,duration:near?.56:.71},instant)
   if(wide&&far&&(collection==='margin'&&habitat!=='margin'||solo>=0))return custom([0,5.25,4.7],[.37,.55,-6.2])
+  if(collection==='margin'&&farm(habitat)){
+    const h=biomeProfiles[habitat].height
+    if(habitat==='palatinate')return far?custom([5.61,7.86,8.35],[-.38,.73,.11]):
+      near?custom([2.11,1.51,4.12],[1.41,1.17,2.58]):custom([2.24,2.56,6.52],[-.56,1.02,1.3])
+    if(habitat==='fallow'&&!far)return near?custom([-.41,1.71,4.35],[.06,1.12,2.77]):custom([.57,2.02,5.69],[-.32,.81,1.11])
+    if(habitat==='aftermath')return far?custom([5.73,6.53,7.84],[.23,.1,-.28]):
+      near?custom([1.97,.49,4.13],[2.65,.21,2.89]):custom([3.97,1.27,5.1],[2.12,.22,.52])
+    if(!far)return near?custom([.19,h*1.12+.08,3.8],[.34,h*.68,2.68]):custom([1.28,h+.57,5.11],[-.36,h*.64,1.37])
+  }
   if(far&&borderView())return custom([3.35,6.2,6.93],[.62,.24,2.85])
   if(far&&collection==='margin'&&habitat==='tracks')return custom([1.62,5.25,7.4],[-.12,.19,2.83])
   if(near&&borderView()){
@@ -256,6 +270,7 @@ function prepare(w,i){
   w.dayShade=quality===1&&(collection==='crops'&&['vineyard','potato','beet','sunflower','maize'].includes(species[i])||
     collection==='margin'&&borderView())
   const options={heightAt,quality,seed,castShadow:w.dayShade,...tuning.placement(i)}
+  if(collection==='crops'&&options.cultivation==='tramlines'&&!horizonTest)options.extent=10.6
   if(horizonTest)Object.assign(options,{extent:512,distance:52})
   if(collection==='crops'&&species[i]==='maize'){
     const inspect=observationRow(options.rowSpacing,options.density)
@@ -272,6 +287,7 @@ function prepare(w,i){
     if(training.value==='lyre')options.rowSpacing*=vineyardProfile.lyreRowSpacing/vineyardProfile.rowSpacing
     w.field=vineRows({...options,training:training.value})
   }
+  else if(species[i]==='hops')w.field=createHopYard(options)
   else w.field=createCrop({...options,species:species[i]})
   if(w.dayShade)w.shadowView=new T.Matrix4()
   w.soil.material.dispose()
@@ -287,7 +303,11 @@ for(const [key,name] of Object.entries(biomes)){
   $('#biomes').append(b)
   $('#biomeSelect').add(new Option(name,key))
 }
-$('#biomeSelect').onchange=e=>setBiome(e.target.value)
+for(const [key,{label}] of Object.entries(arableProfiles)){
+  $('#biomeSelect').add(new Option(label,key))
+  $('#farmSelect').add(new Option(label,key))
+}
+$('#farmSelect').onchange=$('#biomeSelect').onchange=e=>setBiome(e.target.value)
 function setBiome(key){
   if(key===habitat)return
   habitat=key
@@ -303,6 +323,8 @@ function rebuild(){
   document.body.classList.toggle('margin',collection==='margin')
   data.biome=collection==='margin'?habitat:''
   $('#biomeSelect').value=habitat
+  $('#farmSelect').value=farm(habitat)?habitat:''
+  $('#farmSelect').classList.toggle('chosen',farm(habitat))
   for(const b of document.querySelectorAll('[data-biome]'))b.ariaPressed=String(b.dataset.biome===habitat)
   document.body.classList.toggle('crops',collection==='crops')
   document.body.classList.toggle('grass',collection==='grass')
@@ -330,10 +352,10 @@ function resize(){
   if(view==='training'&&training.value==='y')frameView(true)
   document.body.classList.toggle('single',solo>=0)
   document.body.classList.toggle('vineyard',collection==='crops'&&species[solo]==='vineyard')
-  $('[data-view=cob]').hidden=page===1||collection==='crops'&&solo>0
+  $('[data-view=cob]').hidden=page!==0||collection==='crops'&&solo>0
   $('#cropPage').hidden=solo>=0
-  $('#cropPage').textContent=page?'‹ Crops 1–6':'Crops 7–12 ›'
-  $('#cropPage').title=cropSets[1-page].map(key=>cropLabels[key]).join(' · ')
+  $('#cropPage').value=String(page+1)
+  $('#cropPage').title=names.crops.join(' · ')
   data.cropPage=page+1
   data.training=training.value
   $('#labels').classList.toggle('grid',grid)
@@ -352,11 +374,13 @@ function resize(){
     w.cam.updateProjectionMatrix()
     prepare(w,i)
   })
+  data.crop=collection==='crops'&&solo>=0?species[solo]:''
   data.solo=solo
   requestRender()
 }
-$('#cropPage').onclick=()=>{
-  page=1-page
+$('#cropPage').onchange=e=>{
+  page=Number(e.target.value)-1
+  if(view==='cob')selectView('design',true)
   species=cropSets[page]
   names.crops=species.map(key=>cropLabels[key])
   solo=-1
@@ -394,6 +418,7 @@ function draw(now){
   renderer.clear()
   renderer.setScissorTest(true)
   renderer.info.reset()
+  const started=bench?performance.now():0
   const level=camera.position.y-heightAt(camera.position.x,camera.position.z)
   const close=T.MathUtils.clamp((1.05-level)/.51,0,1)
   for(const [i,w] of worlds.entries()){
@@ -452,7 +477,14 @@ function draw(now){
         }else cam.position.y+=1.79*(scale-1)
       }else{
         const h=cropProfiles[species[i]].height*tuning.heightScale
-        cam.position.y+=Math.max(-.1,h*tuning.growth-.51)+close*h*.12
+        if(species[i]==='hops'&&view!=='far'){
+          const near=view==='near'
+          const side=tuning.placement(i).rowSpacing*.5
+          cam.position.x+=near?.22*side:.17
+          cam.position.y+=(near?.432:.37)*h*tuning.growth
+          cam.rotateY(near?-.98:-.22)
+          cam.rotateX(near?.24:.25)
+        }else cam.position.y+=Math.max(-.1,h*tuning.growth-.51)+close*h*.12
       }
     }
     contact.x=cam.position.x
@@ -484,6 +516,17 @@ function draw(now){
     renderer.render(w.scene,cam)
   }
   const {drawCalls:calls,triangles:tris}=renderer.info.render
+  if(bench){
+    data.submitMs=performance.now()-started
+    data.rendered=Number(data.rendered||0)+1
+    if(renderer.backend.trackTimestamp&&!timingPending){
+      timingPending=true
+      renderer.resolveTimestampsAsync().then(ms=>{
+        data.gpuMs=ms
+        data.samples=Number(data.samples||0)+1
+      }).finally(()=>{timingPending=false})
+    }
+  }
   if(!$('output').hidden)$('output').hidden=true
   samples++
   if(now-stamp>650||dirty||!moving&&!changing){

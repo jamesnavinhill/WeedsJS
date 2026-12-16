@@ -3,6 +3,7 @@ import {chromium} from 'playwright'
 import {plantCatalog} from 'weedsjs/geometry'
 
 const fallback=process.argv.includes('--gl')
+const capture=process.env.WEEDSJS_CAPTURE==='1'
 const browser=await chromium.launch({channel:'chrome'})
 const backend=fallback?'WebGL 2':'WebGPU'
 const base=new URL('../dist/plants.html',import.meta.url)
@@ -22,7 +23,8 @@ try{
     await p.mouse.move(2,2)
     const d=await idle()
     assert.equal(d.backend,backend)
-    const image=await p.screenshot({path:'test-results/'+(fallback?'gl-':'gpu-')+label+'.jpg',quality:90})
+    const path=capture?'test-results/'+(fallback?'gl-':'gpu-')+label+'.jpg':undefined
+    const image=await p.screenshot({path,type:'jpeg',quality:90})
     assert.ok(image.length>12000)
     return d
   }
@@ -81,12 +83,32 @@ try{
   assert.ok(sample.includes('houseVine')&&!sample.includes('[0.02,2.85]'))
   await p.click('#dismiss');await p.click('#reset');await p.click('#edit')
 
-  assert.equal(await p.locator('#habitat option').count(),20)
-  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','formal','primeval','vegetables','fruitGarden','rootBed','springWood','winterEdge']){
+  const additions=['saxonGarden','leafBed','saladBed','potHerbs','perennialBed','turnipBed','bulbBed','heritageRoots','brassicas']
+  assert.equal(await p.locator('#habitat option').count(),20+additions.length)
+  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','formal','primeval','vegetables','fruitGarden','rootBed',...additions,'springWood','winterEdge']){
     await p.selectOption('#habitat',name)
     const view=await shot(name)
     assert.equal(view.site,name)
     assert.ok(+view.triangles<1800000,name+' triangle budget')
+    if(additions.includes(name)){
+      assert.ok(+view.triangles<250000,name+' bed budget')
+      const lift=['turnipBed','bulbBed','heritageRoots','saxonGarden'].includes(name)
+      assert.equal(view.underground,String(lift))
+      await p.click('#harvest')
+      assert.equal((await idle()).fruit,'0')
+      await p.click('#harvest')
+      assert.equal((await idle()).fruit,'1')
+      for(const id of await p.locator('#bedView option').evaluateAll(nodes=>nodes.map(n=>n.value))){
+        await p.selectOption('#bedView',id)
+        assert.equal((await idle()).planted,view.planted)
+      }
+      if(lift){
+        await p.click('#underground')
+        assert.equal((await idle()).underground,'false')
+        await p.click('#underground')
+        assert.equal((await idle()).underground,'true')
+      }
+    }
     if(name==='hayfield'){
       await p.click('#mow')
       assert.equal(+(await idle()).growth,0)
@@ -323,7 +345,7 @@ try{
     }
   }
   assert.deepEqual(errors,[])
-  console.log(backend+' · 20 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
+  console.log(backend+' · 29 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
 }finally{
   await browser.close()
 }

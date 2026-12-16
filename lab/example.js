@@ -1,7 +1,8 @@
+import {cropSets,families} from './crop-sets.js'
 // Independent host. No lab assets, controls, terrain or lighting helpers.
 import * as T from 'three/webgpu'
 import {positionLocal} from 'three/tsl'
-import {createGrass,createCrop,createWildflowers,cropProfiles,createBiome,createVineyard,biomeProfiles,vineyardProfile} from 'weedsjs'
+import {createGrass,createCrop,createHopYard,createWildflowers,cropProfiles,createBiome,createVineyard,biomeProfiles,arableProfiles,plantCatalog,vineyardProfile} from 'weedsjs'
 
 const query=new URLSearchParams(location.search)
 const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:query.has('gl'),trackTimestamp:query.has('bench')})
@@ -58,6 +59,14 @@ const options={
   densityAt:(x,z)=>blocks.some(([a,b,w])=>Math.abs(x-a)<w/2&&Math.abs(z-b)<.33)?0:1
 }
 const plant=document.querySelector('#plant')
+function appendGroup(label,keys,items){
+  const group=document.createElement('optgroup')
+  group.label=label
+  for(const key of keys)group.append(new Option(items[key].label,key))
+  plant.append(group)
+}
+appendGroup('Farmland',Object.keys(arableProfiles),arableProfiles)
+for(const [i,keys] of cropSets.entries())appendGroup(families[i],keys,plantCatalog)
 const controls=[...document.querySelectorAll('[data-condition]')]
 if([...plant.options].some(o=>o.value===query.get('plant')))plant.value=query.get('plant')
 let meadow,custom=query.has('maturity')
@@ -97,6 +106,7 @@ function populate(){
   const height=profile?.height??(flowers?.72:name==='lawn'?.088:.36)
   if(!custom)document.querySelector('#maturity').value=profile?String(Math.round((profile.maturity??.6)*100)):'50'
   meadow=flowers?createWildflowers({...options,density:.52}):
+    name==='hops'?createHopYard(options):
     site?createBiome({...options,biome}):
     vine?createVineyard({...options,training:['lyre','y'].includes(query.get('training'))?query.get('training'):'arch'}):
     profile?createCrop({...options,species:name}):createGrass({...options,style:name,height})

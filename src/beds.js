@@ -3,6 +3,7 @@ import {produceProfiles} from './species.js'
 
 function bed(height,length,rowSpacing,maturity,rows){
   return Object.freeze({height,length,rowSpacing,maturity,moisture:.54,disturbance:.1,
+    cutaway:rows[2].some(key=>produceProfiles[key]?.harvest==='lift'||key==='potato'||key==='beet'),
     rows:Object.freeze(rows.map(row=>Object.freeze(row)))})
 }
 
@@ -14,7 +15,35 @@ export const bedProfiles=Object.freeze({
   fruitGarden:bed(1.65,6.6,1.35,.8,[
     ['fig','raspberry'],['blueberry','gooseberry'],['strawberry']
   ]),
-  rootBed:bed(.65,4.24,.67,.734,[roots,roots,roots])
+  rootBed:bed(.65,4.24,.67,.734,[roots,roots,roots]),
+  bulbBed:bed(.73,3.54,.49,.79,[
+    ['leek','garlic'],['onion','chives'],['garlic','onion','leek']
+  ]),
+  turnipBed:bed(.60,4.35,.61,.77,[
+    ['fodderBeet','swede'],['radish','turnip','gardenRadish'],
+    ['turnip','gardenRadish','radish','swede','fodderBeet']
+  ]),
+  heritageRoots:bed(.72,4.38,.69,.79,[
+    ['horseradish','parsnip'],['skirret','salsify'],['parsnip','skirret','salsify','horseradish']
+  ]),
+  brassicas:bed(.88,4.68,.78,.85,[
+    ['brusselsSprouts','kale'],['kohlrabi','cauliflower'],['redCabbage','savoy','cauliflower']
+  ]),
+  saxonGarden:bed(1.23,4.8,.82,.82,[
+    ['orache','lovage'],['leek','savoy','redCabbage'],['onion','turnip','skirret','parsley']
+  ]),
+  leafBed:bed(1.23,4.14,.67,.712,[
+    ['orache','goodKingHenry'],['sorrel','chard'],['spinach','chard','sorrel']
+  ]),
+  saladBed:bed(.267,2.52,.47,.77,[
+    ['endive','lettuce'],['lettuce','endive'],['cornSalad','lettuce','cornSalad']
+  ]),
+  potHerbs:bed(1.26,3.98,.65,.51,[
+    ['dill','lovage'],['caraway','coriander'],['chervil','parsley','dill']
+  ]),
+  perennialBed:bed(1.17,5.3,1.26,.83,[
+    ['artichoke','rhubarb'],['rhubarb','artichoke'],['asparagus','rhubarb','asparagus']
+  ])
 })
 
 const pitch={potato:.54,beet:.4}
@@ -40,7 +69,7 @@ export function getBedPlan(options={}){
     if(fn!=null&&typeof fn!=='function')throw new TypeError(name+' must be a function')
   }
   const roots={},rows=[]
-  const lift=biome==='rootBed'
+  const lift=profile.cutaway
   for(const [row,names] of profile.rows.entries()){
     const z=(row-1)*rowSpacing
     const width=length/names.length

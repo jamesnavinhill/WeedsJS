@@ -3,6 +3,7 @@ import {texture} from 'three/tsl'
 import {finite,positive,unit,pigment,groundDetail,releaseGroundDetail,centroid} from './foliage.js'
 import {createGrass} from './grass.js'
 import {createCrop,cropProfiles,createTallGrass,createWildflowers,createUnderstory,understoryProfiles} from './crops.js'
+import {arableProfiles,createMixedField} from './arable.js'
 import {communityProfiles,createCommunity} from './community.js'
 import {bedProfiles,getBedPlan} from './beds.js'
 import {produceProfiles} from './species.js'
@@ -13,6 +14,7 @@ import {createTrackProfile} from './tracks.js'
 export const biomeProfiles=Object.freeze({
   ...communityProfiles,
   ...bedProfiles,
+  ...arableProfiles,
   meadow:Object.freeze({height:.93,moisture:.448,disturbance:.27,maturity:.37}),
   dry:Object.freeze({height:.78,moisture:.13,disturbance:.14,maturity:.74}),
   reeds:Object.freeze({height:1.88,moisture:.79,disturbance:.12,maturity:.58}),
@@ -32,8 +34,8 @@ function createBed(options){
   const {height=profile.height,maturity=profile.maturity,heightAt,surfaceAt,
     windExposureAt,windDirection,quality,distance,receiveShadow,castShadow,
     growth,fruit,season,wetness,drought,underground=false}=options
-  if(typeof underground!=='boolean'||underground&&biome!=='rootBed'){
-    throw new RangeError('Set underground to true only for the root bed')
+  if(typeof underground!=='boolean'||underground&&!profile.cutaway){
+    throw new RangeError('Set underground to true only for a root bed')
   }
   positive(height,'height')
   const group=new Group(),layers=new Map()
@@ -51,7 +53,8 @@ function createBed(options){
       if(!roots.length)continue
       const type=produceProfiles[species]??cropProfiles[species]
       sizes[species]=type.height/profile.height
-      const field=createCrop({...common,species,roots,height:height*sizes[species]})
+      const field=createCrop({...common,species,roots,height:height*sizes[species],
+        underground:underground&&type.harvest==='lift'})
       layers.set(species,field)
       group.add(field.group)
     }
@@ -100,6 +103,7 @@ function createBed(options){
 export function createBiome(options={}){
   const {biome='meadow',seed=713,moistureAt,disturbanceAt,densityAt,heightScaleAt}=options
   if(!Object.hasOwn(biomeProfiles,biome))throw new RangeError('Unknown biome')
+  if(Object.hasOwn(arableProfiles,biome))return createMixedField(options)
   if(Object.hasOwn(bedProfiles,biome))return createBed(options)
   if(Object.hasOwn(communityProfiles,biome))return createCommunity(options)
   const profile=biomeProfiles[biome]

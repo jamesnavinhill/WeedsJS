@@ -6,7 +6,7 @@
 *{box-sizing:border-box}body{margin:0;background:#d9dedb;color:#f6f7ed;font:14px system-ui;overflow:hidden}canvas{display:block;width:100vw;height:100dvh}
 header,aside,.row{display:flex;align-items:center;gap:14px}header{position:fixed;inset:0 0 auto;justify-content:space-between;padding:18px 24px;color:#162821}
 h1{font:italic 28px Georgia;margin:0}aside{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);flex-direction:column;align-items:stretch;gap:10px;padding:12px 16px 15px;border:1px solid #fff4;background:#12201ef0;border-radius:22px;white-space:nowrap;box-shadow:0 8px 24px #12190442}
-button,select{color:inherit;font:inherit;cursor:pointer;background:#ffffff1a;border:0;border-radius:30px;padding:8px 15px}select{color:#fff;background:#172920}
+button,select{color:inherit;font:inherit;cursor:pointer;background:#ffffff1a;border:0;border-radius:30px;padding:8px 15px}select{color:#fff;background:#172920;max-width:54vw}
 button:hover{background:#ffffff30}button[aria-pressed=true]{color:#162821;background:#dceeb2}
 input{accent-color:#d6ed91;width:min(28vw,210px);vertical-align:middle;margin:0 2px}
 label{display:flex;align-items:center;gap:7px;flex:1}
@@ -20,7 +20,6 @@ output{color:#def4b1;font-variant-numeric:tabular-nums}
 <body>
 <header><h1>Light study</h1><select id="plant" aria-label="Plant">
 <optgroup label="Grass"><option value="meadow">Wild Meadow</option><option value="painterly">Painterly</option><option value="lawn">Lawn</option></optgroup>
-<optgroup label="Crops"><option value="maize">Maize</option><option value="wheat">Wheat</option><option value="barley">Barley</option><option value="rapeseed">Rapeseed</option><option value="sunflower">Sunflowers</option><option value="vineyard">Vineyard</option><option value="potato">Potatoes</option><option value="beet">Sugar beet</option><option value="oats">Oats</option><option value="rye">Rye</option><option value="flax">Flax</option><option value="buckwheat">Buckwheat</option></optgroup>
 <optgroup label="Biomes"><option value="wildflowers">Wildflowers</option><option value="hayfield">Summer meadow</option><option value="dry">Dry grassland</option><option value="floodplain">Floodplain</option><option value="reeds">Reed bed</option><option value="thicket">Bramble edge</option><option value="tracks">Field tracks</option><option value="garden">Cottage garden</option></optgroup>
 </select></header>
 <aside aria-label="Sun and surface">

@@ -4,6 +4,8 @@ import {finite,positive,unit} from './seed.js'
 import {placedRoots,fruitAmounts} from './surface.js'
 import {standShape} from './distance.js'
 import {seasonName,inSeason,seasonalDrying,winterLeaves,winterFruit,undergroundEnabled} from './seasons.js'
+export {createFieldPattern,cultivationStyles} from './cultivation.js'
+export {getHopPlan} from './hop-plan.js'
 export {getBedPlan} from './beds.js'
 export {plantSeasons} from './seasons.js'
 import {cropProfiles,understoryProfiles,plantShape,orientFaces} from './plants.js'
@@ -41,8 +43,8 @@ function register(species,profile,group,variants=3){
   if(lods===extra)distances.push(species==='maize'?1.82:1.94)
   const materialMap=group==='hedge'?species:vine?'vine':species==='butterbur'?'palmate':
     species==='hartsTongue'?'strap':profile.harvest==='pick'?'produce':
-    species==='beetroot'||species==='cabbage'?'gardenLeaf':
-    profile.pads&&species!=='pondweed'?'pad':group==='understory'||Object.hasOwn(wildPlantProfiles,species)||
+    species==='beetroot'||species==='cabbage'||profile.gardenLeaf?'gardenLeaf':
+    profile.pads&&species!=='pondweed'?'pad':group==='understory'||profile.blooms||Object.hasOwn(wildPlantProfiles,species)||
     ['sunflower','flax','buckwheat','potato','beet'].includes(species)?'tissue':null
   registry[species]=Object.freeze({species,label,group,variants,lods,distances:Object.freeze(distances),
     height:profile.height,materialMap,profile,stand:!!profile.standAt||Object.hasOwn(wildPlantProfiles,species)||group==='understory'})
@@ -166,6 +168,7 @@ function herbPose(s){
   const currant=name==='redCurrant',pick=info.profile.harvest==='pick',head=info.profile.harvest==='head'
   const nightshade=name==='tomato'||name==='bellPepper'
   const morph=maize?ramp(.682,.99,age)*ramp(.68,.92,g):sunflower?ramp(.62,1,age)*ramp(.68,.92,g):0
+  const grainLoad=info.profile.cereal?ramp(.43,.96,age)*(.085+wetness*.056):0
   const {position,normal,tint,ripeTint,organ,hinge}=a
   const delta=new Vector3(),ripe=new Color()
   return (i,out)=>{
@@ -185,13 +188,15 @@ function herbPose(s){
         const rank=fract(Math.fround(birth*173.7))*.84
         open*=ramp(.232,.541,ripen)*ramp(rank,rank+.16,s.fruit)
       }
-    }else if(head&&part===2)open*=ramp(.11,.725,age)*s.fruit
+    }else if(head&&(part===2||info.profile.kitchen&&part===9))open*=ramp(.11,.725,age)*s.fruit
     else if(flowering){
+      const stagger=info.profile.bloomColor?Math.min(1,4*age,4*(1-age)):1
       const ripeness=info.profile.pads?age:age+(info.group==='understory'||info.profile.blooms!==undefined?
-        (.51-hinge.getY(i)/info.height)*.27:0)
+        (.51-hinge.getY(i)/info.height)*.27*stagger:0)
       if(part===3)open*=ramp(.12,.4,ripeness)*(1-ramp(bramble?.47:lion?.54:.69,bramble?.70:lion?.68:.93,ripeness))
       if(part===4)open*=currant?ramp(.22,.42,ripeness):ramp(bramble?.43:lion?.62:.56,bramble?.70:lion?.78:.88,ripeness)
     }
+    if(info.profile.harvest==='cut'&&part!==9&&s.fruit===0)return false
     if(currant&&part===4&&fract(birth*173.7)>=s.fruit)return false
     if(winter){
       if(part===3||part===9)return false
@@ -221,11 +226,24 @@ function herbPose(s){
     }
     p.lerp(joint,1-open)
     const f=sat(p.y/info.height)
+    if(info.profile.harvest==='cut'&&part!==9){
+      p.multiplyScalar(s.fruit)
+      joint.multiplyScalar(s.fruit)
+    }
     const width=scale*lerp(.25,1,ramp(0,.64,stage))
     const rise=scale*stage*(1-drought*.09)
     p.x*=width;p.z*=width;p.y*=rise
-    joint.x*=width;joint.z*=width;joint.y*=rise
-    if((part===1||part===9)&&!info.profile.floating)p.y-=t*t*open*(drought*.082+wetness*.025)*height*stage*(info.profile.leafLoad??(basal?.12:1))
+    joint.x*=width;joint.z*=width
+    // Same weight as the field shader. A neutral plant's local +X is the
+    // grain bearing. The attachment point bends at its own height.
+    if(grainLoad){
+      const tip=Math.max(0,f-.48),base=Math.max(0,sat(joint.y/info.height)-.48)
+      p.x+=p.y*grainLoad*tip*tip
+      joint.x+=joint.y*rise*grainLoad*base*base
+      n.y-=n.x*grainLoad*tip*1.7
+    }
+    joint.y*=rise
+    if((part===1||part===9&&!info.profile.greens)&&!info.profile.floating)p.y-=t*t*open*(drought*.082+wetness*.025)*height*stage*(info.profile.leafLoad??(basal?.12:1))
     n.y*=width/Math.max(.00001,rise)
     const leafy=name==='potato'||name==='beet'
     const cure=flowering||info.profile.blooms!==undefined
@@ -233,9 +251,10 @@ function herbPose(s){
       maize?1.12:leafy?1.19:cure||name==='reeds'?1.02:.86,age+(1-f)*.11)*ramp(.12,.82,stage)
     const cureAmount=Math.max(autumn*(info.profile.evergreen?.44:1),sat(drought*(.63+(1-f)*.31+Math.abs(side)*.15)))
     let mix=lerp(info.profile.harvest&&info.group!=='crop'?.26*yellow:yellow,1,cureAmount)
+    if(name==='hops'&&part===1)mix*=.41
     if(pick&&part===4)mix=ramp(.514,.826,ripen+(nightshade?(t-.43)*.102:0))
     if(head&&part===2)mix=ramp(.25,.85,age)
-    if(part>=10)mix=ramp(.23,.82,age)
+    if(part>=10||part===2&&info.profile.kitchen&&info.profile.harvest==='lift')mix=ramp(.23,.82,age)
     if(part===4&&bramble)mix=ramp(.61,.95,age+t*.055)
     if(part===4&&currant)mix=ramp(.38,.85,age+(.37-birth)*.89)
     c.fromBufferAttribute(tint,i).lerp(ripe.fromBufferAttribute(ripeTint,i),mix)

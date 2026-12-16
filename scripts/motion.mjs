@@ -1,10 +1,12 @@
 // Compare matched WebGPU frames without JPEG compression or resizing.
-// Use --crops for the first six plots or --crops=2 for the second six.
+// Use --crops for the first six plots or --crops=1 through --crops=7 to pick a family.
 import {chromium} from 'playwright'
 import {createRequire} from 'node:module'
 const {PNG}=createRequire(import.meta.url)('playwright-core/lib/utilsBundle')
-const second=process.argv.includes('--crops=2')
-const crops=second||process.argv.includes('--crops'),wet=process.argv.includes('--wet')
+const family=process.argv.find(s=>s.startsWith('--crops='))
+const crops=family?Number(family.slice(8)):process.argv.includes('--crops')?1:0
+if(family&&(!Number.isInteger(crops)||crops<1||crops>7))throw new Error('Supply a crop family from 1 to 7')
+const wet=process.argv.includes('--wet')
 const args=process.argv.slice(2).filter(s=>!s.startsWith('--'))
 const seeds=args.length?args.map(Number):[713]
 if(!seeds.every(Number.isSafeInteger)) throw new Error('Supply integer seeds')
@@ -29,7 +31,7 @@ try{
 for(const seed of seeds){
  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1})
  const url=new URL('../dist/index.html',import.meta.url)
- await page.goto(url.href+'?pause&'+(second?'crops=2&':crops?'':'grass&')+(wet?'wetness=100&':'')+'seed='+seed)
+ await page.goto(url.href+'?pause&'+(crops?'crops='+crops+'&':'grass&')+(wet?'wetness=100&':'')+'seed='+seed)
  await page.waitForSelector('canvas[data-backend=WebGPU][data-loop-running=false]')
  await page.evaluate(()=>{
    const c=document.querySelector('canvas')
@@ -54,7 +56,7 @@ for(const seed of seeds){
      frames.push(PNG.sync.read(await page.screenshot()).data)
    }
    if(frames[0].equals(frames.at(-1)))throw Error('No motion')
-   console.log(second?'crops 7-12':crops?'crops 1-6':'grass',wet?'wet':'dry',seed,mode,JSON.stringify(Array.from({length:columns},(_,col)=>measure(frames,col))))
+   console.log(crops?`crops ${6*crops-5}-${6*crops}`:'grass',wet?'wet':'dry',seed,mode,JSON.stringify(Array.from({length:columns},(_,col)=>measure(frames,col))))
  }
  await page.close()
 }

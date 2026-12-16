@@ -4,6 +4,12 @@ import {sunflower,sunflowerProfile} from './sunflower.js'
 import {tallGrassShape} from './stems.js'
 import {thicketShape} from './brambles.js'
 import {bloomCropShape} from './bloom-crops.js'
+import {kitchenShape} from './kitchen.js'
+import {hopProfile,stubbleProfile,hops,stubble,windrow} from './field-specialties.js'
+import {greenShape} from './greens.js'
+import {grainProfiles,grainShape} from './heritage-grains.js'
+import {industrialProfiles,industrialShape} from './industrial.js'
+import {pulseProfiles,pulseShape} from './pulses.js'
 import {rootCropShape} from './roots.js'
 import {wildPlantProfiles,climberProfiles} from './species.js'
 import {hedgeProfiles} from './hedge-plan.js'
@@ -32,9 +38,9 @@ import {springWetlandShape} from './spring-wetland.js'
 export const cropProfiles=Object.freeze({
   maize:Object.freeze({height:2.28,rowSpacing:.74,spacing:.225,flex:.24,detail:4.7,mid:10.4,
     earth:0x493622,green:0x42642d,gold:0x9b7a39}),
-  wheat:Object.freeze({height:.98,rowSpacing:.16,spacing:.063,flex:.42,detail:2.85,mid:6.7,
+  wheat:Object.freeze({cereal:true,height:.98,rowSpacing:.16,spacing:.063,flex:.42,detail:2.85,mid:6.7,
     earth:0x493a24,green:0x647c38,gold:0xc29848}),
-  barley:Object.freeze({height:.92,rowSpacing:.16,spacing:.071,flex:.48,detail:2.95,mid:6.9,
+  barley:Object.freeze({cereal:true,height:.92,rowSpacing:.16,spacing:.071,flex:.48,detail:2.95,mid:6.9,
     earth:0x503b26,green:0x749247,gold:0xd9b063}),
   rapeseed:Object.freeze({height:1.24,rowSpacing:.285,spacing:.155,flex:.34,detail:3.45,mid:7.6,
     earth:0x443620,green:0x577837,gold:0x947b3d}),
@@ -43,14 +49,16 @@ export const cropProfiles=Object.freeze({
     earth:0x49311f,green:0x477f37,gold:0x916a3d,spread:.25,floor:.59,thin:.056,branched:true}),
   beet:Object.freeze({harvest:'lift',annual:true,height:.47,rowSpacing:.50,spacing:.22,flex:.164,detail:3.08,mid:7.6,
     earth:0x49311f,green:0x579332,gold:0x9a833f,spread:.35,floor:.53,thin:.067,branched:true}),
-  oats:Object.freeze({height:1.04,rowSpacing:.16,spacing:.085,flex:.49,detail:2.9,mid:6.25,
+  oats:Object.freeze({cereal:true,height:1.04,rowSpacing:.16,spacing:.085,flex:.49,detail:2.56,mid:6.25,
     earth:0x493a24,green:0x71924a,gold:0xcfa45e,spread:1.04,floor:.155,thin:.21}),
-  rye:Object.freeze({height:1.41,rowSpacing:.15,spacing:.072,flex:.45,detail:3,mid:6.42,
+  rye:Object.freeze({cereal:true,height:1.41,rowSpacing:.15,spacing:.072,flex:.45,detail:2.78,mid:6.42,
     earth:0x493a24,green:0x5d8055,gold:0xb18a43}),
   flax:Object.freeze({height:.82,rowSpacing:.16,spacing:.09,flex:.43,detail:2.8,mid:6.41,
     earth:0x443621,green:0x5c8546,gold:0xac864d,spread:.91,floor:.229,thin:.158,branched:true}),
-  buckwheat:Object.freeze({height:1.02,rowSpacing:.25,spacing:.15,flex:.36,detail:3.31,mid:7.34,
-    earth:0x493521,green:0x638d41,gold:0xa37647,spread:.66,floor:.29,thin:.137,branched:true})
+  buckwheat:Object.freeze({height:1.02,rowSpacing:.25,spacing:.15,flex:.36,detail:2.97,mid:7.34,
+    earth:0x493521,green:0x638d41,gold:0xa37647,spread:.66,floor:.29,thin:.137,branched:true}),
+  ...grainProfiles,...pulseProfiles,...industrialProfiles,
+  hops:hopProfile,stubble:stubbleProfile
 })
 
 // Rooted groups use the same material, streaming pages and layout masks as
@@ -90,7 +98,7 @@ export function orientFaces(index,p,n){
 // Each detail range is a contiguous slice of one indexed mesh.
 // Extra organs grow from their attachment points as the camera approaches.
 export function plantBuilder(species){
-  const hasBranches=cropProfiles[species]?.branched||species==='rapeseed'||species==='wildflowers'||Object.hasOwn(understoryProfiles,species)||
+  const hasBranches=cropProfiles[species]?.branched||species==='windrow'||species==='rapeseed'||species==='wildflowers'||Object.hasOwn(understoryProfiles,species)||
     Object.hasOwn(wildPlantProfiles,species)||Object.hasOwn(climberProfiles,species)
   const hasHusks=species==='maize',morphs=hasHusks||species==='sunflower'
   const profile=wildPlantProfiles[species]
@@ -230,7 +238,7 @@ export function plantBuilder(species){
     let count=0
     const ranges=indices.map((a,i)=>(count+=a.length)+(i<2?nearOffset:0))
     const bands=coarse?[coarse,...indices]:indices
-    if(Object.hasOwn(wildPlantProfiles,species)||Object.hasOwn(climberProfiles,species)||Object.hasOwn(hedgeProfiles,species)){
+    if(hasBranches||cropProfiles[species]?.cereal||Object.hasOwn(hedgeProfiles,species)){
       for(const range of bands)orientFaces(range,positions,normals)
     }
     const Index=data.count>65535?T.Uint32BufferAttribute:T.Uint16BufferAttribute
@@ -280,147 +288,6 @@ export function plantBuilder(species){
     }
   }
   return {point,strip,fan,triangle,coarseTriangle,stalk,blade,thread,petal,heart,scale,finish,mark,attach}
-}
-
-function cereal(b,barley,rng){
-  const straw=paint(barley?0x89a64c:0x7d9940,barley?0xd4a35a:0xc79546,.35)
-  const flag=paint(barley?0x7da64a:0x64933c,barley?0xd1a65c:0xc7994e,.85,leaf)
-  const glume=paint(barley?0xbed167:0xadc44f,barley?0xefca7a:0xe9b24f,.58,grain)
-  const chaff=paint(0xb3c26c,barley?0xdec285:0xf2c671,.53,grain)
-  const bristle=paint(0x9ca85a,barley?0xb0945e:0xc99b56,.24,awn)
-  const rachis=paint(0x9aa34a,barley?0xcfaa6a:0xd9a154,.50,grain)
-  const start=vec(0,-.008,0),d=direction(.07+rng()*.49)
-  const bend=barley?.077+.019*rng():.049
-  const head=step(start,d,bend,barley?.82:.855)
-  const knee=step(start,d,bend*.21,.48)
-  b.stalk([start,knee,head],[.006,.0044,.0032],straw)
-  for(let i=0;i<4;i++){
-    const t=[.26,.49,.65,.83][i]
-    const anchor=t<.56?start.clone().lerp(knee,t/.56):knee.clone().lerp(head,(t-.56)/.44)
-    const a=pi*i+.25+rng()*.66
-    b.blade(anchor,a,(.24-.027*i)*(.9+.25*rng()),-.035+.045*i,.11-.015*i,
-      barley?.025:.023,flag,[2,1,0,0][i],i===2?4:i===3?5:6,.06+i*.095,i<2,rng()-.5)
-  }
-  // Wheat holds a plump upright spike. Barley arcs out over the flag leaf.
-  const at=t=>step(head,d,barley?.035*t+.071*t*t:.023*t+.018*t*t,
-    barley?.138*t-.047*t*t:.133*t-.018*t*t)
-  b.stalk([head,at(.22),at(.70),at(1)],[.004,.010,barley?.0095:.0115,.0035],rachis,0,4,.45)
-  for(let i=0;i<10;i++){
-    const t=.03+i*.091,p=at(t)
-    const tangent=at(t+.075).sub(p).normalize()
-    const right=across(d)
-    const front=vec().crossVectors(right,tangent).normalize()
-    for(const s of [-1,1]){
-      const normal=right.clone().multiplyScalar(s).addScaledVector(front,(i%2?.61:-.61)).normalize()
-      const size=(1-.34*t*t)*(.93+rng()*.14)
-      const edge=vec().crossVectors(normal,tangent).normalize()
-      const k=i%3===0||barley&&i===4?1:2
-      const tip=b.scale(p,normal,tangent,edge,i%3===0?chaff:glume,k,.65,size,barley)
-      if(barley?i%3!==1:i%3!==0)continue
-      const length=(barley?.124:.031)*(.85+.30*rng())
-      const whisker=step(tip,d,length*(barley?.81:.39),length*(.70+.18*rng()),s*length*(barley?.11:.14))
-      b.thread(tip,whisker,barley?.0044:.0021,Math.atan2(edge.z,edge.x),bristle,k,.65,.52,p)
-    }
-  }
-  if(barley)for(let i=0;i<3;i++){
-    const a=i*2.39,p=at(.59+.10*i),q=step(at(1),d,.092,.101+Math.cos(a)*.015,Math.sin(a)*.017)
-    b.thread(p,q,.0042,a+.4,bristle,0,.65,.49)
-  }
-}
-
-// The long flag leaf and two bends in the culm are common to rye and
-// oats. Keep their ears distinct even in the outermost geometry tier.
-function longGrain(b,oats,rng,variant){
-  const straw=paint(oats?0x71a44a:0x578065,oats?0xc19751:0xbb9558,.33)
-  const flag=paint(oats?0x649541:0x48795d,oats?0xc19f60:0xb69b58,.83,leaf)
-  const hull=paint(oats?0xaac661:0x6d9752,oats?0xe9c579:0xbc8847,.54,grain)
-  const husk=paint(oats?0xc8d982:0x8db172,oats?0xefd291:0xd9ae6b,.56,grain)
-  const whisker=paint(0x87a966,oats?0xd4b172:0xb89258,.27,awn)
-  const start=vec(0,-.006,0),d=direction(.51*rng()+.34*variant)
-  const knee=step(start,d,.016,oats?.49:.67)
-  const head=step(knee,d,.038+rng()*.042,oats?.294:.54)
-  b.stalk([start,knee,head],[.006,.0044,.0032],straw)
-  for(let i=0;i<4;i++){
-    const a=pi*i+.13+.5*rng(),t=i*.255+.15
-    const base=t<.57?start.clone().lerp(knee,t/.57):knee.clone().lerp(head,(t-.57)/.43)
-    b.blade(base,a,(oats?.24:.28)-.028*i,-.058+.049*i,.108-.013*i,
-      (oats?.028:.024)-.002*i,flag,[2,1,0,0][i],i<2?5:3,.08+i*.1,i<2,rng()-.5)
-  }
-  if(!oats){
-    // Slender, slightly drooping spike, with paired grains alternating
-    // left and right and a short comb above each glume.
-    const lean=.067+.028*variant
-    const at=t=>step(head,d,.021*t+lean*t*t,.221*t-.048*t*t,-.008*t*t)
-    b.stalk([head,at(.18),at(.68),at(1)],[.003,.0091,.0081,.0026],hull,0,3,.43)
-    const right=across(d)
-    for(let i=0;i<15;i++){
-      const t=.019+i*.063,base=at(t)
-      const tangent=at(t+.075).sub(base).normalize()
-      const s=i%2?1:-1
-      const n=right.clone().multiplyScalar(s).addScaledVector(d,Math.cos(i*1.52)*.58)
-      n.addScaledVector(tangent,-n.dot(tangent)).normalize()
-      const edge=vec().crossVectors(n,tangent)
-      const k=i%3===0?1:2
-      const tip=b.scale(base,n,tangent,edge,i%4===0?hull:husk,k,.59,.78-.21*t*t,true)
-      const out=tip.clone().addScaledVector(tangent,.052+.021*rng()).addScaledVector(n,.013)
-      b.thread(tip,out,.0027,Math.atan2(edge.z,edge.x),whisker,k,.59,.41,base)
-      if(i===4||i===9||i===13){
-        const q=at(t+.24).addScaledVector(n,.015)
-        b.thread(base,q,.0039,.58+i*.54,whisker,0,.60,.42)
-      }
-    }
-    return
-  }
-  // An open panicle. Secondary branches, hulls and individual points use
-  // the same hinge so a whole spray fades in without detached spikelets.
-  const at=t=>step(head,d,.027*t+.044*t*t,.278*t-.026*t*t)
-  b.stalk([head,at(.53),at(1)],[.0032,.0023,.0013],straw,0,3,.39)
-  for(let i=0;i<13;i++){
-    const t=.025+.078*i,p=at(t),angle=variant*.67+i*2.39+.32*rng()
-    const l=(.094-.064*t)*(.8+.34*rng())
-    const level=i%3===0?0:i%3===1?1:2
-    const dir=direction(angle),q=step(p,dir,l,.027+.034*rng())
-    const a=angle+.35
-    b.thread(p,q,.0049,a+1.49,straw,level,.50,.53,p)
-    function oat(point,phase,size,tier){
-      const down=vec(.29*Math.cos(phase),-.94,.29*Math.sin(phase)).normalize()
-      const wide=across(direction(phase)),normal=vec().crossVectors(wide,down).normalize()
-      // The hull is narrow at the base, round at its shoulders and
-      // drawn out into a point. Use a dark keel and a lighter lower lip.
-      const k=b.point(point,normal,hull,0,0,.58,p,tier,.50)
-      const tip=point.clone().addScaledVector(down,.039*size)
-      const width=(tier===0?.0061:.0053)*size
-      for(const s of [-1,1]){
-        const v=point.clone().addScaledVector(down,.014*size).addScaledVector(wide,width*s)
-        const n=normal.clone().addScaledVector(wide,s*.74).normalize()
-        b.point(v,n,s<0?hull:husk,.39,s,.85,p,tier,.50)
-      }
-      b.point(tip,normal,husk,1,0,.99,p,tier,.50)
-      const crest=point.clone().addScaledVector(down,.016*size).addScaledVector(normal,-width*.88)
-      b.point(crest,normal.clone().negate(),hull,.47,0,.7,p,tier,.50)
-      b.triangle(k,k+2,k+1,tier)
-      b.triangle(k+2,k+3,k+1,tier)
-      b.triangle(k,k+4,k+2,tier)
-      b.triangle(k+4,k+3,k+2,tier)
-      if(tier){
-        // A second pendant husk only when the spikelet covers several pixels.
-        const twin=tip.clone().addScaledVector(wide,-width*1.49).addScaledVector(down,-.009)
-        const l=b.point(twin,normal,husk,.91,-1,.91,p,tier,.50)
-        b.triangle(k,k+1,l,tier)
-        b.triangle(l,k+1,k+3,tier)
-        b.triangle(k,l,k+4,tier)
-        b.triangle(l,k+3,k+4,tier)
-      }
-    }
-    oat(q,a,1-.21*t,level)
-    if(i>10)continue
-    const fork=p.clone().lerp(q,.58),r=step(fork,dir,l*.44,.0045,.031)
-    const extra=i%2===0?1:2
-    // A fork cannot precede its supporting branch.
-    const tier=Math.max(level,extra)
-    b.thread(fork,r,.0033,a,straw,tier,.50,.46,p)
-    oat(r,a+.95,.78,tier)
-  }
 }
 
 // The ear is a small tapered cylinder in an oblique frame. Only the sector
@@ -754,11 +621,14 @@ function wildflower(b,family,rng){
 }
 
 export const helpers={vec,direction,across,step,paint,leaf,grain,flower,pod,awn,pi,turn}
-export function plantShape(kind,variant=0,seed=0,compact=false,underground=false){
+export function plantShape(kind,variant=0,seed=0,compact=false,underground=false,trainingLines=false){
   const b=plantBuilder(kind),rng=random(0x1e8615+variant*17389+seed*65537)
-  const habitat=wildPlantProfiles[kind]?.habitat
+  const profile=wildPlantProfiles[kind],habitat=profile?.habitat
   if(kind==='maize')maize(b,rng)
   else if(kind==='rapeseed')rape(b,rng)
+  else if(kind==='hops')hops(b,rng,helpers,variant,trainingLines)
+  else if(kind==='stubble')stubble(b,rng,helpers,variant)
+  else if(kind==='windrow')windrow(b,rng,helpers,variant)
   else if(kind==='sunflower')sunflower(b,rng,helpers,variant)
   else if(kind==='wildflowers')wildflower(b,variant,rng)
   else if(kind==='hay'||kind==='reeds')tallGrassShape(kind,b,rng,helpers,variant)
@@ -772,8 +642,11 @@ export function plantShape(kind,variant=0,seed=0,compact=false,underground=false
   else if(kind==='fig'||kind==='strawberry')fruitGardenShape(kind,b,rng,helpers,variant,compact)
   else if(kind==='tomato'||kind==='bellPepper')nightshadeShape(kind,b,rng,helpers,variant,compact)
   else if(kind==='flax'||kind==='buckwheat')bloomCropShape(kind,b,rng,helpers,variant)
-  else if(kind==='oats'||kind==='rye')longGrain(b,kind==='oats',rng,variant)
-  else if(kind==='wheat'||kind==='barley')cereal(b,kind==='barley',rng)
+  else if(cropProfiles[kind]?.cereal)grainShape(kind,b,rng,helpers,variant,compact)
+  else if(Object.hasOwn(pulseProfiles,kind))pulseShape(kind,b,rng,helpers,variant,compact)
+  else if(Object.hasOwn(industrialProfiles,kind))industrialShape(kind,b,rng,helpers,variant,compact)
+  else if(profile?.kitchen)kitchenShape(kind,b,rng,helpers,variant,compact,underground)
+  else if(profile?.greens)greenShape(kind,b,rng,helpers,variant,compact)
   else if(habitat==='pond'||habitat==='shallows')aquaticShape(kind,b,rng,helpers,variant,compact)
   else if(habitat==='hayfield'||habitat==='bulbs'||habitat==='dried')meadowFlowerShape(kind,b,rng,helpers,variant)
   else if(habitat==='window'||habitat==='border')gardenFlowerShape(kind,b,rng,helpers,variant)
@@ -787,6 +660,6 @@ export function plantShape(kind,variant=0,seed=0,compact=false,underground=false
   else if(habitat==='verge')vergeShape(kind,b,rng,helpers,variant)
   else if(habitat==='water')marshShape(kind,b,rng,helpers,variant)
   else throw new RangeError('Unknown crop')
-  if(underground)storageShape(kind,b,random(0x64135+variant*4721+seed*65479),helpers,variant,compact)
+  if(underground&&!profile?.kitchen)storageShape(kind,b,random(0x64135+variant*4721+seed*65479),helpers,variant,compact)
   return b.finish()
 }

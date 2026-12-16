@@ -1,4 +1,6 @@
 import * as T from 'three/webgpu'
+import {patternFor} from './cultivation.js'
+import {windrowProfile} from './field-specialties.js'
 import {standShape,standDistance} from './distance.js'
 import {placedRoots,surfaceReader,fruitAmounts} from './surface.js'
 import {inSeason,winterLeaves,winterFruit,undergroundEnabled} from './seasons.js'
@@ -9,7 +11,7 @@ import {
 import {cellSeed,finite,positive,unit,fieldState,gustNode,centroid,pigment,maps,LeafMaterial,groundDetail,releaseGroundDetail} from './foliage.js'
 import {plantShape,cropProfiles,understoryProfiles} from './plants.js'
 import {tallGrassProfiles} from './stems.js'
-import {attachSunflowerDetail,attachLeafDetail,attachProduce,attachGardenLeaf,attachStorageDetail,attachPadDetail,attachPalmateDetail,attachStrapDetail} from './tissue.js'
+import {attachStraw,attachSunflowerDetail,attachLeafDetail,attachProduce,attachGardenLeaf,attachStorageDetail,attachPadDetail,attachPalmateDetail,attachStrapDetail} from './tissue.js'
 import {wildPlantProfiles} from './species.js'
 export {cropProfiles,tallGrassProfiles,understoryProfiles,wildPlantProfiles}
 
@@ -23,20 +25,21 @@ const rootGap={maize:.115,wheat:.017,barley:.019,rapeseed:.054,sunflower:.238,
   wildflowers:.044,hay:.032,reeds:.069,bramble:.22,nettle:.082,hollyhock:.22,sage:.118,
   potato:.173,beet:.15,rye:.021,oats:.025,flax:.025,buckwheat:.057}
 
-function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,standAt,band,underground,fixedDistance){
+function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,standAt,band,underground,fixedDistance,pattern){
+  const shoulder=profile.kitchen&&profile.harvest==='lift'
   const pick=profile.harvest==='pick',head=profile.harvest==='head'
   const nightshade=name==='tomato'||name==='bellPepper'
   const maize=name==='maize',rape=name==='rapeseed',flowers=name==='wildflowers'
   const wild=Object.hasOwn(wildPlantProfiles,name)
   const understory=wild||Object.hasOwn(understoryProfiles,name)
   const leafy=name==='potato'||name==='beet',blue=name==='flax',ivory=name==='buckwheat'
-  const sunflower=name==='sunflower',blooming=rape||blue||ivory||name==='potato'||flowers||sunflower||(wild?profile.blooms:understory&&name!=='nettle')
+  const sunflower=name==='sunflower',blooming=profile.blooms||rape||blue||ivory||name==='potato'||flowers||sunflower||(wild?profile.blooms:understory&&name!=='nettle')
   const reeds=name==='reeds',hay=name==='hay'
   const root=attribute('root','vec4'),habit=attribute('habit','vec4'),zone=attribute('zone','vec4')
   const hinge=attribute('hinge','vec4'),organ=attribute('organ','vec4')
   const green=attribute('tint','vec4'),ripe=attribute('ripeTint','vec3')
   const {x:kind,y:t,z:side,w:birth}=organ
-  const leaf=(name==='redClover'?kind.equal(1).or(kind.equal(9)):kind.equal(1)).select(1,0)
+  const leaf=(name==='redClover'||profile.kitchen?kind.equal(1).or(kind.equal(9)):kind.equal(1)).select(1,0)
   const whisker=kind.equal(5).select(1,0)
   const p=root.xz
   const screen=length(u.eye.xz.sub(p))
@@ -61,7 +64,12 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const crownLeaf=kind.equal(1)
   const cut=basal?min(1,u.cut.div(max(.0001,size.mul(profile.height)))):null
   const stage=basal?crownLeaf.select(1,mix(cut,1,clock)):clock
-  const age=u.ripe.add(vigor.sub(.5).mul(-.39)).add(individual.mul(.085)).saturate()
+  const field=pattern?attribute('cultivation','vec4'):null
+  const shift=vigor.sub(.5).mul(-.39).add(individual.mul(.085))
+  // On a mixed plot the patch, plant and flower clocks converge at the
+  // ends of the season. A fully ripe seed crop must not keep flowering.
+  const window=field||profile.bloomColor?min(1,min(u.ripe,u.ripe.oneMinus()).mul(4)):1
+  const age=u.ripe.add((field?shift.add(field.w):shift).mul(window)).saturate()
   const stress=u.stress.mul(float(1.12).sub(vigor.mul(.32))).saturate()
   const organClock=basal?crownLeaf.or(kind.equal(0)).select(stage,cut.greaterThanEqual(1).select(1,clock)):stage
   const opening=smoothstep(birth,birth.add(.19),organClock)
@@ -74,12 +82,14 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
     const fruit=smoothstep(.232,.541,ripenAt).mul(smoothstep(rank,rank.add(.16),remaining))
     emerge=emerge.mul(kind.equal(3).select(flower,kind.equal(4).select(fruit,1)))
   }else if(head){
-    emerge=emerge.mul(kind.equal(2).select(smoothstep(.11,.725,age).mul(remaining),1))
+    const cutPart=profile.kitchen?kind.equal(2).or(kind.equal(9)):kind.equal(2)
+    emerge=emerge.mul(cutPart.select(smoothstep(.11,.725,age).mul(remaining),1))
   }else if(blooming){
     // Older, lower blooms set seed first. Age is constant for all
     // vertices attached at the same raceme joint.
+    const stagger=profile.bloomColor?min(1,min(age,age.oneMinus()).mul(4)):1
     const ripeness=profile.pads?age.add(individual.mul(.43)):
-      understory?age.add(float(.51).sub(hinge.y.div(profile.height)).mul(.27)):age
+      understory||profile.blooms?age.add(float(.51).sub(hinge.y.div(profile.height)).mul(.27).mul(stagger)):age
     const berry=name==='bramble',dandelion=name==='dandelion'
     const flower=smoothstep(.12,.4,ripeness).mul(float(1).sub(smoothstep(berry?.47:dandelion?.54:.69,berry?.70:dandelion?.68:.93,ripeness)))
     const pod=currant?smoothstep(.22,.42,ripeness):smoothstep(berry?.43:dandelion?.62:.56,berry?.70:dandelion?.78:.88,ripeness)
@@ -149,6 +159,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const axial=forest||wild&&!!profile.harvest
   let pos=axial?mix(hinge.xyz,mix(anchor,form,level),emerge):mix(anchor,mix(hinge.xyz,form,emerge),level)
   if(underground&&!axial)pos=kind.greaterThan(9.5).select(mix(hinge.xyz,mix(anchor,form,level),emerge),pos)
+  if(profile.harvest==='cut')pos=pos.mul(kind.equal(9).select(1,remaining))
   let motion=level
   if(standAt){
     // Gently narrow both layers around their attachments. Stagger the
@@ -198,8 +209,33 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const blade=t.mul(t).mul(leaf).mul(emerge).mul(motion).mul(profile.leafLoad??(basal?.12:1))
   const droop=blade.mul(stress.mul(.082).add(u.wet.mul(.025))
     .add(wave.mul(wind.clamp(-1,1)).mul(u.gusts).mul(.031).mul(float(1).sub(far))))
-  const radial=rotate(pos.xz).mul(width)
-  const y=pos.y.mul(height)
+  let radial=rotate(pos.xz).mul(width)
+  let y=pos.y.mul(height)
+  let rotated=rotate(surface.xz),up=surface.y
+  // Rotate a whole cross section around a low hinge. The precomputed
+  // horizontal sine vector and cosine rotate normals without another
+  // sample or trigonometric operation, including for the shadow pass.
+  if(pattern?.lodging){
+    const sine=field.xy,cosine=field.z
+    const base=height.mul(profile.height*.073)
+    const bent=max(0,y.sub(base)),weight=smoothstep(.04,.29,f)
+    const across=dot(radial,sine)
+    const projected=dot(rotated,sine)
+    radial=radial.add(sine.mul(bent.sub(across.mul(weight).div(cosine.add(1)))))
+    y=max(y.mul(.068),y.add(bent.mul(cosine.sub(1))).sub(across.mul(weight)))
+    rotated=rotated.add(sine.mul(up.sub(projected.div(cosine.add(1)))).mul(weight))
+    up=up.add(up.mul(cosine.sub(1)).sub(projected).mul(weight))
+    bend=bend.mul(cosine)
+  }
+  if(profile.cereal){
+    // Grain weight increases late in the season, including after rain.
+    // Continue the bend through the neck with zero slope at its base.
+    const tip=max(0,f.sub(.48))
+    const pull=smoothstep(.43,.96,age).mul(u.wet.mul(.056).add(.085)).mul(tip)
+    const axis=habit.xy
+    radial=radial.add(axis.mul(y.mul(pull).mul(tip)))
+    up=up.sub(dot(rotated,axis).mul(pull).mul(1.7))
+  }
   const footprint=keep.mul(float(2).sub(keep))
   let xz=p.add(radial).add(bend.mul(y.mul(f).mul(footprint)))
   if(profile.drift){
@@ -217,15 +253,26 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const m=new LeafMaterial({side:T.DoubleSide})
   m.positionNode=vec3(xz.x,root.y.add(vertical),xz.y)
 
-  const rotated=rotate(surface.xz)
   const slope=bend.mul(f.mul(1.45))
-  let n=rotated.add(slope.mul(surface.y))
-  if(onSlope)n=n.sub(incline.mul(skirt).mul(surface.y))
-  const ny=surface.y.sub(dot(rotated,slope))
+  let n=rotated.add(slope.mul(up))
+  if(onSlope)n=n.sub(incline.mul(skirt).mul(up))
+  const ny=up.sub(dot(rotated,slope))
   const blend=mix(forest?.117:maize||sunflower?.24:rape?.46:.53,forest?.88:1.76,far).add(kind.equal(5).select(.85,0))
-  const liftNormal=pick||currant?kind.equal(4).select(mix(.035,blend,far),blend):
+  const liftNormal=shoulder?kind.equal(2).or(kind.greaterThan(9.5)).select(.14,blend):pick||currant?kind.equal(4).select(mix(.035,blend,far),blend):
     head?kind.equal(2).select(.11,blend):underground?kind.greaterThan(9.5).select(.04,blend):blend
-  const normal=vec3(n.x,ny.add(liftNormal),n.y)
+  // Use one projected footprint for pigment and light. The narrow edges
+  // of bearded ears otherwise alternate between two unrelated face normals
+  // while sliding through a pixel. Follow the wind at canopy scale.
+  let footprintFilter
+  if(prefilter&&(rape||ivory||profile.cereal||profile.bloomColor||name==='stubble')){
+    const px=viewportSize.y.mul(cameraProjectionMatrix.element(1).y).mul(.5).mul(size)
+    const depth=mix(range,1,cameraProjectionMatrix.element(3).w)
+    const bearded=name==='barley'||name==='einkorn'||name==='triticale'||name==='rye'
+    footprintFilter=smoothstep(px.mul(bearded?.00059:.00082),px.mul(bearded?.00267:.00385),depth)
+  }
+  const grainFilter=prefilter&&profile.cereal?footprintFilter.mul(smoothstep(.39,.89,f)):null
+  let normal=vec3(n.x,ny.add(liftNormal),n.y)
+  if(grainFilter)normal=mix(normal,vec3(slope.x.negate(),1.15,slope.y.negate()),grainFilter.mul(kind.equal(2).select(.41,.78)))
   m.normalNode=normalize(centroid(transformNormalToView(normal)))
   // Lower leaves cure first. The ears and upper leaves retain independent
   // pigment, while wetness only changes the surface film.
@@ -235,20 +282,25 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const ripen=smoothstep(maize?.61:leafy?.74:blooming||wild?.71:reeds?.54:hay?.28:.22,maize?1.12:leafy?1.19:blooming||wild||reeds?1.02:.86,age.add(low.mul(.11)))
     .mul(smoothstep(.12,.82,stage))
   let amber=mix(wild&&profile.harvest?ripen.mul(.26):ripen,1,max(drying.saturate(),u.autumn.mul(profile.evergreen?.44:1)))
+  if(name==='hops')amber=leaf.equal(1).select(amber.mul(.41),amber)
   if(pick){
     const flush=nightshade?ripenAt.add(t.sub(.43).mul(.102)):ripenAt
     amber=kind.equal(4).select(smoothstep(.514,.826,flush),amber)
   }
   if(head)amber=kind.equal(2).select(smoothstep(.25,.85,age),amber)
-  if(underground)amber=kind.greaterThan(9.5).select(smoothstep(.23,.82,age),amber)
+  if(underground||shoulder){
+    const skin=shoulder?kind.equal(2).or(kind.greaterThan(9.5)):kind.greaterThan(9.5)
+    amber=skin.select(smoothstep(.23,.82,age),amber)
+  }
   // Upper leaves get sky light. A spike rising through its neighbors also
   // picks up direct sun, while a folded stalk drops into the cooler canopy.
   const tall=f.mul(float(1).sub(shorten)).mul(individual.mul(.105).add(1))
   const exposure=profile.floating?float(.95):smoothstep(.08,1.02,tall)
-  const crown=smoothstep(maize||sunflower||reeds?.48:understory||leafy?.29:flowers?.49:rape?.63:.73,
-    maize||sunflower?1.04:understory||leafy?.87:flowers?.82:1.02,tall)
+  const broadleaf=understory||leafy||profile.blooms
+  const crown=smoothstep(maize||sunflower||reeds?.48:broadleaf?.29:flowers?.49:rape?.63:.73,
+    maize||sunflower?1.04:broadleaf?.87:flowers?.82:1.02,tall)
   const mass=max(max(far,aerial),smoothstep(.75,4.25,screen).mul(maize?.05:rape?.31:.37))
-  const openingSky=profile.floating?float(.96):basal?mix(.69,1,exposure):mix(mix(understory||leafy?.29:.16,1,exposure).mul(crown.mul(.43).add(.65)),.98,mass.mul(.89))
+  const openingSky=profile.floating?float(.96):basal?mix(.69,1,exposure):mix(mix(broadleaf?.33:.16,1,exposure).mul(crown.mul(.43).add(.65)),.98,mass.mul(.89))
   const sunAccess=profile.floating?float(.91):mix(basal?crown.mul(.35).add(.68):crown.mul(.74).add(.29),.94,mass.mul(.81)).mul(push.mul(-.53).add(1))
 
   const wet=u.wet.mul(exposure.mul(.43).add(.57)).mul(vigor.mul(.20).add(.8))
@@ -269,7 +321,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
     const bounce=bloom.mul(crown).mul(smoothstep(.57,.85,stage))
     tint=mix(tint,vec3(.69,.53,.058),bounce.mul(kind.equal(3).select(.12,.31)))
   }
-  if(understory||leafy){
+  if(broadleaf){
     const flush=smoothstep(.14,.86,vigor.add(tall.mul(.26)))
     const foliage=mix(vec3(1,.90,.70),vec3(.78,1.10,1.01),flush)
     tint=tint.mul(mix(vec3(1),foliage,leaf))
@@ -286,19 +338,16 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   // Average small, bright organs toward their own stand as their projected
   // width approaches a pixel. Use the actual viewport and lens so a
   // magnified study holds its colour without a temporal history buffer.
-  if(prefilter&&(rape||ivory||name==='oats'||name==='barley'||name==='wheat'||name==='rye')){
-    const px=viewportSize.y.mul(cameraProjectionMatrix.element(1).y).mul(.5).mul(size)
-    const depth=mix(range,1,cameraProjectionMatrix.element(3).w)
-    const filter=smoothstep(px.mul(.00082),px.mul(.00385),depth)
-    const opening=rape||ivory
-    const group=filter.mul(opening?.7:.67)
-    let mean=mix(pigment(0x91aa52),pigment(name==='barley'?0xd4aa62:name==='rye'?0xb78a48:0xcfa259),amber)
+  if(footprintFilter){
+    const opening=rape||ivory||profile.bloomColor
+    const group=footprintFilter.mul(profile.bloomColor?.49:opening?.7:profile.cereal?.79:.67)
+    let mean=mix(pigment(0x91aa52),pigment(name==='barley'?0xd4aa62:name==='rye'?0xb78a48:profile.gold),amber)
     if(opening){
       const cover=smoothstep(.12,.4,age).mul(float(1).sub(smoothstep(.69,.93,age)))
       const seed=mix(pigment(0x61843e),pigment(0x9b803d),amber)
-      mean=mix(seed,pigment(rape?0xe9c425:0xe9dacb),cover.mul(rape?.65:.43))
+      mean=mix(seed,pigment(profile.bloomColor??(rape?0xe9c425:0xe9dacb)),cover.mul(rape?.65:.43))
     }
-    tint=mix(tint,mean,group.mul(exposure))
+    tint=mix(tint,mean,group.mul(exposure).mul(profile.cereal?kind.equal(2).select(.76,1):1))
   }
   if(profile.pads)tint=tint.mul(kind.equal(3).select(.79,1))
   if(basal)tint=tint.mul(mix(vec3(1),vec3(1.48,1.24,.91),leaf))
@@ -307,11 +356,22 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const exposed=pick?kind.equal(4).or(kind.equal(3)):head?kind.equal(2):null
   const access=exposed?exposed.select(sunAccess.mul(.51).add(.49),sunAccess):sunAccess
   const occlusion=exposed?exposed.select(occ.mul(.52).add(.431),occ):occ
-  if(underground){
+  const bulb=shoulder?kind.equal(2).or(kind.greaterThan(9.5)):null
+  if(shoulder){
+    // One skin crosses the cut plane. Blend its illumination by depth
+    // instead of changing it abruptly where the storage mesh starts.
+    const depthFade=smoothstep(-.16,.11,pos.y)
+    tint=bulb.select(mix(green.rgb,ripe,amber).mul(mix(1.07,.75,depthFade)),tint)
+  }else if(underground){
     const skin=mix(green.rgb,ripe,amber).mul(mix(2.63,1.92,mass))
     tint=kind.greaterThan(9.5).select(skin,tint)
   }
-  const albedo=tint.mul(occlusion).mul(variation).mul(float(1).sub(wet.mul(.30)))
+  let brightness=(shoulder?bulb.select(.91,occlusion):occlusion).mul(variation)
+  if(grainFilter){
+    const average=mix(.43,.88,vigor).sub(whisker.mul(.16)).add(kind.equal(2).select(.136,0))
+    brightness=mix(brightness,average,grainFilter.mul(.52))
+  }
+  const albedo=tint.mul(brightness).mul(float(1).sub(wet.mul(.30)))
   const uv=centroid(vec3(side,t,maize?leaf.add(kind.equal(6).select(.69,0)):leaf))
   const rib=float(1).sub(smoothstep(.015,.14,abs(uv.x)))
   const filter=float(1).sub(smoothstep(.15,.83,fwidth(uv.x)))
@@ -321,14 +381,16 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
     detailColor=detailColor.add(fibers.mul(float(1).sub(smoothstep(.023,.078,fwidth(uv.x)))))
   }
   m.colorNode=centroid(albedo).mul(detailColor.mul(filter).mul(uv.z).add(1))
+  if(name==='windrow')attachStraw(m,xz)
   if(sunflower)attachSunflowerDetail(m,organ,age,stage)
   let skin
   if(pick)skin=attachProduce(m,organ,name)
   else if(profile.pads&&name!=='pondweed')attachPadDetail(m,organ)
-  else if(name==='beetroot'||name==='cabbage')attachGardenLeaf(m,organ,name)
+  else if(name==='beetroot'||name==='cabbage'||profile.gardenLeaf)attachGardenLeaf(m,organ,
+    ['savoy','redCabbage','kale'].includes(name)?'cabbage':name)
   else if(name==='hartsTongue')attachStrapDetail(m,organ)
   else if(name==='butterbur')attachPalmateDetail(m,organ)
-  else if(understory||leafy||ivory||blue)attachLeafDetail(m,organ)
+  else if(understory||leafy||ivory||blue||profile.blooms)attachLeafDetail(m,organ)
   if(underground)attachStorageDetail(m,organ)
   if(name==='hollyhock'){
     const throat=centroid(vec2(t,kind.equal(3).and(green.w.greaterThan(.7)).select(1,0)))
@@ -338,9 +400,10 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const thin=green.w.mul(mix(.28,.99,crown)).mul(float(1).sub(stress.mul(.33)))
   const film=profile.floating?wet.mul(.62).add(.31):pick?kind.equal(4).select(mix(profile.fruitGloss,1,wet),wet):currant?kind.equal(4).select(wet.mul(.18).add(.81),wet):
     name==='bramble'?kind.equal(4).select(wet.mul(.4).add(.56),wet):wet
-  const light=underground?kind.greaterThan(9.5).select(.998,access):access
-  const finish=underground?kind.greaterThan(9.5).select(wet.mul(.52).add(.156),film):film
-  m.surface(thin,mix(light,.86,ear),far.mul(.36),finish.mul(float(1).sub(far.mul(.68))),skin)
+  const light=shoulder?bulb.select(.96,access):underground?kind.greaterThan(9.5).select(.998,access):access
+  const finish=shoulder?bulb.select(wet.mul(.52).add(.156),film):underground?kind.greaterThan(9.5).select(wet.mul(.52).add(.156),film):film
+  const glossFade=grainFilter?max(far.mul(.68),grainFilter.mul(.81)):far.mul(.68)
+  m.surface(thin,mix(light,.86,ear),far.mul(.36),finish.mul(float(1).sub(glossFade)),skin)
   m.fieldNode=maps(u,gust.mul(wind),vigor,push,wet,stress,age)
   return m
 }
@@ -350,15 +413,15 @@ function rowCover(profile,u,xz,spacing){
   const pattern=sin(xz.y.mul(1.22).add(sin(xz.x.mul(.73)))).mul(.18).add(.81)
   const slope=cos(xz.y.mul(.54).add(xz.x.mul(1.10))).mul(.08).add(.93)
   const far=smoothstep(3,14,length(xz.sub(u.eye.xz)))
-  const late=profile.spread!=null&&profile!==cropProfiles.oats||profile===tallGrassProfiles.reeds||profile===cropProfiles.maize||profile===cropProfiles.rapeseed||profile===cropProfiles.sunflower
+  const late=profile.spread!=null&&!profile.cereal||profile===tallGrassProfiles.reeds||profile===cropProfiles.maize||profile===cropProfiles.rapeseed||profile===cropProfiles.sunflower
   let tint=mix(pigment(profile.green),pigment(profile.gold),
     smoothstep(late?.58:.19,late?1.03:.86,age.add(pattern.sub(.81).mul(.42))))
-  if(profile===cropProfiles.rapeseed||profile===cropProfiles.sunflower||profile===cropProfiles.flax||profile===cropProfiles.buckwheat){
+  if(profile.bloomColor||profile===cropProfiles.rapeseed||profile===cropProfiles.sunflower||profile===cropProfiles.flax||profile===cropProfiles.buckwheat){
     const flower=smoothstep(.15,.43,u.ripe).mul(float(1).sub(smoothstep(.72,.93,u.ripe)))
-    const color=profile===cropProfiles.flax?0x7797f2:profile===cropProfiles.buckwheat?0xffefdf:0xe4c229
+    const color=profile.bloomColor??(profile===cropProfiles.flax?0x7797f2:profile===cropProfiles.buckwheat?0xffefdf:0xe4c229)
     tint=mix(tint,pigment(color),flower.mul(far).mul(profile===cropProfiles.rapeseed?.42:.17))
   }
-  const cover=smoothstep(0,.84,u.growth).mul(far.mul(.43).add(.51))
+  const cover=smoothstep(0,.84,u.growth).mul(far.mul(.43).add(profile.blooms?.372:.51))
   const low=profile===cropProfiles.potato||profile===cropProfiles.beet
   const crop=mix(pigment(profile.earth),tint,cover)
   const rows=cos(xz.x.mul(2*Math.PI/spacing)).mul(-.095).add(.90)
@@ -380,6 +443,11 @@ export function createCrop(options={}){
   if(wildPlantProfiles[species]?.harvest)return createWildPlant(options)
   if(!Object.hasOwn(cropProfiles,species))throw new RangeError('Unknown crop')
   return createStand(species,cropProfiles[species],options)
+}
+
+// Windrows use the same streaming and weather contract as the stalks.
+export function createWindrows(options={}){
+  return createStand('windrow',windrowProfile,{...options,jitter:0,heightVariation:.092,density:1})
 }
 
 const wildProfile={height:.72,rowSpacing:.191,spacing:.197,flex:.37,detail:4,mid:8,
@@ -425,20 +493,30 @@ function createStand(species,profile,options){
     heightAt,densityAt,heightScaleAt,windExposureAt,windDirection=[.93,.36],
     heightVariation=.16,jitter=.6,receiveShadow=true,castShadow=false,growth=1
   }=options
+  const windrow=species==='windrow'
+  const tied=species==='hops'&&options.trainingLines
+  const pattern=patternFor(options.cultivation,seed,extent,tied)
+  if(pattern&&(options.roots!=null||understory))throw new RangeError('Cultivation requires a sown field')
+  const stride=pattern?16:12
+  const sample={}
   const row=positive(options.rowSpacing??profile.rowSpacing,'rowSpacing')
   const pitch=positive(options.spacing??profile.spacing,'spacing')/positive(density,'density')
   const height=positive(options.height??profile.height,'height')
-  const space=finite(options.clearance??profile.clearance??rootGap[species],'clearance')
+  const space=finite(options.clearance??profile.clearance??profile.rootGap??rootGap[species],'clearance')
   if(space<0)throw new RangeError('clearance must be nonnegative')
   // Adjacent cells each reserve half of the same gap. The per-axis
   // constants are computed once. No hash grid or extra lookup per stalk.
   const clearance=Math.min(space,Math.min(row,pitch)*.94)
-  const swayX=Math.min(row*(natural?.97:.49),row-clearance)*jitter
-  const swayZ=(pitch-clearance)*jitter
+  const broadcast=pattern?.sowing==='broadcast'
+  const scatterAmount=broadcast?(options.jitter??1):jitter
+  const swayX=tied?0:Math.min(row*(natural||broadcast?.97:.49),row-clearance)*scatterAmount
+  const swayZ=(pitch-clearance)*scatterAmount
   // Shift each line of lily sites as a whole. Its internal spacing and
   // the clearance across lines survive, even when a tile is replanted.
+  const rowEnd=tied?Math.floor(extent/pitch):0
   const shift=profile.lily?clearance*.87*jitter:0
   const rootX=(i,h,j)=>Math.fround((i+.5)*row+swayX*((h&1023)/1023-.5)+
+    (windrow?.294*Math.sin(j*pitch*.412+i*.67)+.087*Math.sin(j*pitch*1.43):0)+
     (shift?shift*((cellSeed(seed^0x21a70a51,0,j)>>>16)/65536-.5):0))
   const rootZ=(j,h)=>Math.fround((j+.5)*pitch+swayZ*(((h>>>10)&1023)/1023-.5))
   finite(seed,'seed')
@@ -474,9 +552,9 @@ function createStand(species,profile,options){
   const outer=(standAt+band)**2,inner=(standAt-band)**2
   const stagger=profile.habitat==='primeval'||profile.harvest?band*blendJitter:0
   const overlap=stagger?band*blendWidth+.001:band
-  const material=cropMaterial(species,profile,u,detail,mid,close,wide,options.prefilter!==false,!!surface&&!profile.floating,reduced?standAt:0,band,underground,amounts&&!lift?distance:0)
+  const material=cropMaterial(species,profile,u,detail,mid,close,wide,options.prefilter!==false,!!surface&&!profile.floating,reduced?standAt:0,band,underground,amounts&&!lift?distance:0,pattern)
   const shapeSeed=(understory||fixed)&&profile.harvest?options.seed??0:0
-  const templates=Array.from({length:3},(_,i)=>plantShape(species,i,shapeSeed,false,underground))
+  const templates=Array.from({length:3},(_,i)=>plantShape(species,i,shapeSeed,false,underground,tied))
   const silhouettes=reduced?templates.map((t,i)=>standShape(species,profile,t,i,shapeSeed,underground)):[]
   const side=tileSize,limit=Math.ceil(extent/side)
   const cols=Math.ceil(side/row)+1,rows=Math.ceil(side/pitch)+1
@@ -484,7 +562,7 @@ function createStand(species,profile,options){
   const retention=quality?1:profile.retention??(maize||sunflower?.87:.65)
   const floor=profile.floor??(maize||sunflower?.43:reeds?.36:flowers?.44:hay?.21:rape?.27:.185)
   const thin=profile.thin??(maize||sunflower?.060:reeds?.084:flowers?.046:hay?.13:rape?.146:.173)
-  const scatter=new Float32Array(area*12),order=[]
+  const scatter=new Float32Array(area*stride),order=[]
   const colors=species==='hollyhock'
   const families=mixAt||reeds||colors?new Uint8Array(area):null
   const active=new Map(),free=[],pages=[]
@@ -505,6 +583,10 @@ function createStand(species,profile,options){
       bottom=Math.min(bottom,y)
     }
   }
+  if(pattern?.lodging){
+    radius+=top
+    top+=profile.height*.24
+  }else if(profile.cereal)radius+=profile.height*.05
   top+=profile.height*.034
   bottom-=profile.height*.14
   if(surface&&!profile.floating){top+=radius*1.415;bottom-=radius*1.415}
@@ -549,11 +631,12 @@ function createStand(species,profile,options){
     for(const [name,attr] of Object.entries(attributes))geometry.setAttribute(name,attr)
     geometry.setIndex(index)
     setRange(geometry,batch)
-    const data=new T.InstancedInterleavedBuffer(new Float32Array(pageSize*12),12)
+    const data=new T.InstancedInterleavedBuffer(new Float32Array(pageSize*stride),stride)
     data.setUsage(T.DynamicDrawUsage)
     for(const [i,name] of ['root','habit','zone'].entries()){
       geometry.setAttribute(name,new T.InterleavedBufferAttribute(data,4,i*4))
     }
+    if(pattern)geometry.setAttribute('cultivation',new T.InterleavedBufferAttribute(data,4,12))
     geometry.boundingBox=new T.Box3()
     geometry.boundingSphere=new T.Sphere()
     const mesh=new T.Mesh(geometry,material)
@@ -574,8 +657,8 @@ function createStand(species,profile,options){
   }
   function include(batch,array,k,scale){
     const page=batch.pool[Math.floor(batch.used++/pageSize)]??allocate(batch)
-    const dst=page.data.array,j=12*page.count++
-    for(let i=0;i<12;i++)dst[j+i]=array[k+i]
+    const dst=page.data.array,j=stride*page.count++
+    for(let i=0;i<stride;i++)dst[j+i]=array[k+i]
     if(amounts&&!lift)dst[j+9]=amounts[k/12]
     page.geometry.boundingBox.expandByPoint(probe.set(array[k],array[k+1],array[k+2]))
     page.scale=Math.max(scale,page.scale)
@@ -605,10 +688,11 @@ function createStand(species,profile,options){
     const front=Math.floor(Math.max(z-radius,-extent)/pitch)
     const back=Math.floor(Math.min(z+radius,extent)/pitch)
     for(let i=left;i<=right;i++)for(let j=front;j<=back;j++){
+      if(tied&&(j< -rowEnd||j>=rowEnd))continue
       const h=cellSeed(seed,i,j)
       const a=rootX(i,h,j),b=rootZ(j,h)
       if((x-a)**2+(z-b)**2>=radius*radius||Math.max(Math.abs(a),Math.abs(b))>extent)continue
-      if(densityAt&&((cellSeed(seed^0x73c36a81,i,j)>>>16)/65536)>=finite(densityAt(a,b),'densityAt result'))continue
+      if((densityAt||pattern)&&!admit(a,b,(cellSeed(seed^0x73c36a81,i,j)>>>16)/65536))continue
       if(heightScaleAt&&finite(heightScaleAt(a,b),'heightScaleAt result')<=0)continue
       if(mixAt){
         const weights=mixAt(a,b)
@@ -617,6 +701,11 @@ function createStand(species,profile,options){
       return true
     }
     return false
+  }
+  function admit(x,z,chance){
+    const cover=densityAt?finite(densityAt(x,z),'densityAt result'):1
+    if(cover<=0)return false
+    return chance<Math.min(1,cover)*(pattern?pattern.sample(x,z,sample).density:1)
   }
   function plant(slot,x,z,ring,extend){
     const first=extend?slot.count:0
@@ -636,6 +725,7 @@ function createStand(species,profile,options){
     const firstRow=Math.ceil(x*side/row-.5),lastRow=Math.ceil((x+1)*side/row-.5)
     const firstIndex=Math.ceil(z*side/pitch-.5),lastIndex=Math.ceil((z+1)*side/pitch-.5)
     for(let i=firstRow-1;i<=lastRow;i++)for(let j=firstIndex-1;j<=lastIndex;j++){
+      if(tied&&(j< -rowEnd||j>=rowEnd))continue
       const bits=cellSeed(seed^0x73c36a81,i,j)
       const rank=((bits&65535)+.5)/65536
       if(rank>=keepRank||rank<oldRank)continue
@@ -644,7 +734,7 @@ function createStand(species,profile,options){
       if(Math.floor(a/side)!==x||Math.floor(b/side)!==z)continue
       if(Math.max(Math.abs(a),Math.abs(b))>extent)continue
       const chance=(bits>>>16)/65536
-      if(densityAt&&chance>=finite(densityAt(a,b),'densityAt result'))continue
+      if((densityAt||pattern)&&!admit(a,b,chance))continue
       if(mixAt){
         const weights=mixAt(a,b)
         if(!weights)continue
@@ -682,12 +772,12 @@ function createStand(species,profile,options){
       const drift=Math.cos(b*1.33+a*.77+seed*.007)
       // Long ears share a loose lay in a stand. Rare cross-stems and the
       // slower field direction keep neighboring rows from marching in lockstep.
-      const angle=sunflower?.13*broad+.14*drift+(heading-Math.PI)*.16:species==='barley'&&variation>.105?
+      const angle=windrow?0:sunflower?.13*broad+.14*drift+(heading-Math.PI)*.16:species==='barley'&&variation>.105?
         -.73+.62*broad-.39*drift+(heading-Math.PI)*.34:heading
       const vitality=.5+.24*broad+.17*drift+.09*Math.sin(3.2*a-4.1*b)
       const vigor=vigorAt?unit(vigorAt(a,b,vitality),'vigorAt result'):vitality
-      const scale=heightScale*Math.max(.32,1+heightVariation*((variation-.5)*1.27+(vigor-.5)*.89))
-      const bias=maize||sunflower?.043:.079
+      const scale=heightScale*(pattern?sample.height:1)*Math.max(.32,1+heightVariation*((variation-.5)*1.27+(vigor-.5)*.89))
+      const bias=windrow?0:maize||sunflower?.043:.079
       const tx=(.61*drift+((grain>>>16)&255)/255-.5)*bias
       const tz=(.61*broad+(grain>>>24)/255-.5)*bias
       // An ordered prefix survives at long range. The last members taper
@@ -695,9 +785,18 @@ function createStand(species,profile,options){
       const q=rank/retention
       let end=q<=floor?distance:Math.min(distance,2.3+Math.sqrt((1-q)/((q-floor)*thin)))
       if(wide)end=Math.min(end,14+9*Math.sqrt(floor/q))
-      const k=order.length*12
+      const k=order.length*stride
       scatter.set([a,y,b,scale,Math.cos(angle),Math.sin(angle),vigor,variation,w,end,
         ground?ground.sx:tx,ground?ground.sz:tz],k)
+      if(pattern){
+        const angle=sample.lodging*(1.14+.24*variation)
+        const yaw=sample.bearing+.32*(variation-.5)
+        const strength=Math.sin(angle)
+        scatter[k+12]=strength*Math.cos(yaw)
+        scatter[k+13]=strength*Math.sin(yaw)
+        scatter[k+14]=Math.cos(angle)
+        scatter[k+15]=sample.maturityOffset
+      }
       order.push(k)
       box.expandByPoint(probe.set(a,y,b))
       slot.reach=Math.max(slot.reach,scale)
@@ -708,15 +807,15 @@ function createStand(species,profile,options){
     if(!slot.count)return
     order.sort((i,j)=>scatter[j+9]-scatter[i+9])
     const capacity=Math.min(area,2**Math.ceil(Math.log2(Math.max(4,slot.count))))
-    if(!slot.array||capacity*12>slot.array.length||!extend&&capacity*48<slot.array.length){
-      const array=new Float32Array(12*capacity)
-      if(first)array.set(slot.array.subarray(0,12*first))
+    if(!slot.array||capacity*stride>slot.array.length||!extend&&capacity*stride*4<slot.array.length){
+      const array=new Float32Array(stride*capacity)
+      if(first)array.set(slot.array.subarray(0,stride*first))
       slot.array=array
     }
     for(let i=0;i<order.length;i++){
       const k=order[i]
-      if(families)slot.families[first+i]=families[k/12]
-      for(let j=0;j<12;j++)slot.array[(first+i)*12+j]=scatter[k+j]
+      if(families)slot.families[first+i]=families[k/stride]
+      for(let j=0;j<stride;j++)slot.array[(first+i)*stride+j]=scatter[k+j]
     }
   }
 
@@ -778,7 +877,7 @@ function createStand(species,profile,options){
       if(!slot.count||!frustum.intersectsBox(expand(box.copy(slot.bounds),scale*slot.reach)))continue
       const tile=fixed?0:Math.max(0,Math.hypot((slot.x+.5)*side-eye.x,(slot.z+.5)*side-eye.z)-side*Math.SQRT1_2-.002)
       const array=slot.array
-      stalk:for(let k=0;k<12*slot.count;k+=12){
+      stalk:for(let k=0;k<stride*slot.count;k+=stride){
         const end=array[k+9]
         if(end<=tile)break
         if(lift&&array[k+7]>=remaining*(amounts?amounts[k/12]:1))continue
@@ -791,7 +890,7 @@ function createStand(species,profile,options){
         }
         // Use the low bits of the plant's immutable 16-bit variation seed.
         // Mixing shapes inside each tile avoids a visible landscape grid.
-        const id=slot.families?slot.families[k/12]:Math.floor(array[k+7]*65536)%batches.length
+        const id=slot.families?slot.families[k/stride]:Math.floor(array[k+7]*65536)%batches.length
         const variant=batches[id]
         const above=Math.max(0,eye.y-h-u.height.value)
         const range2=d2+above*above
@@ -818,7 +917,7 @@ function createStand(species,profile,options){
       if(!count)continue
       expand(g.boundingBox,p.scale).getBoundingSphere(g.boundingSphere)
       data.clearUpdateRanges()
-      data.addUpdateRange(0,count*12)
+      data.addUpdateRange(0,count*stride)
       data.needsUpdate=true
     }
     previous.copy(clip)
@@ -836,6 +935,12 @@ function createStand(species,profile,options){
     positive(meters,'height')
     if(u.height.value===meters)return
     u.height.value=meters
+    if(tied&&(heightAt||surface)){
+      // The clearance from each crown to a sloping wire changed.
+      for(const slot of active.values())free.push(slot)
+      active.clear()
+      ax=az=undefined
+    }
     valid=false
   }
   function setGrowth(stage,cut){
@@ -860,9 +965,20 @@ function createStand(species,profile,options){
     for(const b of distant)b.pool.length=0
   }
   return {group,update,setHeight,setGrowth,setConditions,setFruitAt,dispose,clearance,hasRootNear,
+    pattern,
     groundColorNode(xz){
-      const cover=rowCover(profile,u,xz,row)
-      if(species!=='potato'&&species!=='beet')return cover
+      let cover=rowCover(profile,u,xz,row)
+      if(pattern?.tramlines){
+        const x=xz.x,step=pattern.tramlines
+        const across=abs(x.sub(x.div(step).round().mul(step)))
+        const mark=float(1).sub(smoothstep(.142,.257,abs(across.sub(.86))))
+        cover=mix(cover,pigment(profile.earth).mul(.61),mark.mul(.88))
+      }
+      if(pattern?.headland){
+        const border=extent-pattern.headland
+        cover=mix(cover,pigment(profile.earth),smoothstep(border-.14,border+.37,max(abs(xz.x),abs(xz.y))))
+      }
+      if(species!=='potato'&&species!=='beet'&&species!=='stubble'&&species!=='hops'&&!profile.blooms)return cover
       groundMap??=groundDetail()
       const litter=texture(groundMap,centroid(xz.mul(.52))).r
       return cover.mul(litter.mul(1.35).add(.24))

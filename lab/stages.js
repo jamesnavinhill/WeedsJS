@@ -378,9 +378,11 @@ export function buildSpecimen(species,opts){
   const hedge=plantCatalog[species].group==='hedge'
   const primeval=plantCatalog[species].group==='primeval'
   const produce=!!plantCatalog[species].profile.harvest
-  const mat=hedge||primeval||produce?new T.MeshStandardNodeMaterial(settings):new T.MeshStandardMaterial(settings)
+  const tissueCrop=plantCatalog[species].group==='crop'&&geometry.userData.material.map==='tissue'
+  const textured=hedge||primeval||produce||tissueCrop
+  const mat=textured?new T.MeshStandardNodeMaterial(settings):new T.MeshStandardMaterial(settings)
   let detail
-  if(hedge||primeval||produce){
+  if(textured){
     const {data,width,height}=getPlantMap(geometry.userData.material.map)
     detail=new T.DataTexture(data,width,height)
     if(hedge)detail.wrapS=detail.wrapT=T.RepeatWrapping
@@ -395,10 +397,16 @@ export function buildSpecimen(species,opts){
       mat.colorNode=finish.color
       mat.roughnessNode=part.equal(4).select(finish.polish.mul(-.421).add(fruitRoughness).clamp(.24,.96),roughness)
     }else if(produce){
-      const blade=(species==='cabbage'?part.equal(1).or(part.equal(2)):part.equal(1)).select(1,0)
-      const tint=geometry.userData.material.map==='gardenLeaf'?gardenLeafTint(species,sample):vec3(sample.g.sub(.5).mul(1.38))
+      const leaf=part.equal(1).or(part.equal(9))
+      const blade=(['cabbage','redCabbage','savoy','kale'].includes(species)?leaf.or(part.equal(2)):leaf).select(1,0)
+      const tint=geometry.userData.material.map==='gardenLeaf'?gardenLeafTint(['savoy','kale','redCabbage'].includes(species)?'cabbage':species,sample):vec3(sample.g.sub(.5).mul(1.38))
       mat.colorNode=tint.mul(blade).add(1)
       if(opts.underground)attachStorageDetail(mat,vec4(part,attribute('uv','vec2').y,attribute('uv','vec2').x.mul(2).sub(1),0))
+    }else if(tissueCrop){
+      // Use the field's own mipmapped veins and petal pleats in close inspection.
+      const blade=part.equal(1).select(1.38,0)
+      const petal=part.equal(3).select(.87,0)
+      mat.colorNode=vec3(dot(sample.gb.mul(2).sub(1),vec2(blade,petal)).add(1))
     }else if(hedge){
       const depth=sample.r.sub(species==='yewHedge'?.67:.63).mul(1.48).add(1)
       mat.colorNode=vec3(mix(depth,float(1),part))

@@ -3,6 +3,7 @@ import {chromium} from 'playwright'
 import {createRequire} from 'node:module'
 const {PNG}=createRequire(import.meta.url)('playwright-core/lib/utilsBundle')
 const gl=process.argv.includes('--gl')
+const capture=process.env.WEEDSJS_CAPTURE==='1'
 const browser=await chromium.launch({channel:'chrome'})
 const width=1160,height=660
 const root=new URL('../dist/index.html',import.meta.url)
@@ -18,7 +19,7 @@ try{
     await page.mouse.move(0,0)
     await idle()
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))))
-    const png=await page.screenshot(name?{path:'test-results/'+(gl?'gl-':'')+name+'.png'}:{})
+    const png=await page.screenshot(capture&&name?{path:'test-results/'+(gl?'gl-':'')+name+'.png'}:{})
     return PNG.sync.read(png).data
   }
   async function set(id,value){
@@ -266,7 +267,7 @@ try{
   await set('maturity',60)
   assert.deepEqual(change(base,await shot()),Array(6).fill(0))
   // Reuse the same browser, camera and viewport to check the second set.
-  await page.click('#cropPage')
+  await page.selectOption('#cropPage','2')
   const second=await shot('more-crops')
   assert.equal((await state()).cropPage,'2')
   assert.equal(await page.isVisible('[data-view=cob]'),false)
@@ -285,7 +286,16 @@ try{
   assert.equal(await page.isVisible('#training'),false)
   await page.click('#labels .active button')
   assert.deepEqual(change(second,await shot()),Array(6).fill(0))
-  await page.click('#cropPage')
+  for(const set of [3,4,5,6,7]){
+    await page.selectOption('#cropPage',String(set))
+    const detail=await state()
+    assert.equal(+detail.cropPage,set)
+    assert.ok(+detail.tris<3200000&&+detail.calls<125,'cost of set '+set)
+    const labels=await page.locator('#labels button').allTextContents()
+    assert.equal(new Set(labels).size,6)
+    assert.ok(labels.every(Boolean))
+  }
+  await page.selectOption('#cropPage','1')
   assert.deepEqual(change(base,await shot()),Array(6).fill(0))
   await page.locator('#labels button').last().click()
   await page.selectOption('#training','y')
@@ -337,7 +347,7 @@ try{
     }
     await shot('layout-'+(plot||setName)+'-'+w)
     const overlap=await page.evaluate(()=>{
-      const boxes=[...document.querySelectorAll('header button,header strong,footer select,footer button,footer label,#labels button,#training,#biomes button,#biomes select')]
+      const boxes=[...document.querySelectorAll('header button,header strong,#cropPage,footer select,footer button,footer label,#labels button,#training,#biomes button,#biomes select')]
         .map(el=>el.getBoundingClientRect()).filter(r=>r.width>0)
       return boxes.some((r,i)=>r.x<0||r.right>innerWidth+.01||r.y<0||r.bottom>innerHeight+.01||
         boxes.some((b,j)=>j>i&&b.left<r.right&&b.right>r.left&&b.top<r.bottom&&b.bottom>r.top))
@@ -349,6 +359,14 @@ try{
       await idle()
     }
   }
+  await page.setViewportSize({width,height})
+  await page.click('[data-set=margin]')
+  for(const name of ['palatinate','medieval','albLentils','coverCrop','cloverLey','aftermath','fallow']){
+    await page.selectOption('#farmSelect',name)
+    const d=await state()
+    assert.equal(d.biome,name)
+    assert.ok(+d.tris<1900000&&+d.calls<100,name+' budget')
+  }
   assert.deepEqual(errors,[])
-  console.log('Twelve plots, trained vines, biomes, margins, surface response, view switching, still air and mobile layout passed')
+  console.log('Forty-two plots, trained vines, biomes, margins, surface response, view switching, still air and mobile layout passed')
 }finally{await browser.close()}

@@ -38,7 +38,11 @@ function snapshot(plot){
 }
 
 test('templates keep ordered, finite detail tiers and the expected organs',()=>{
-  assert.deepEqual(species,['maize','wheat','barley','rapeseed','sunflower','potato','beet','oats','rye','flax','buckwheat'])
+  assert.deepEqual(species,['maize','wheat','barley','rapeseed','sunflower','potato','beet','oats','rye','flax','buckwheat',
+    'spelt','einkorn','emmer','millet','foxtailMillet','triticale','sorghum',
+    'fieldBean','pea','lentil','lupin','alfalfa','sainfoin','vetch','crimsonClover','soybean',
+    'tobacco','hemp','mustard','phacelia','oilRadish','woad','madder','weld','fullersTeasel',
+    'jerusalemArtichoke','corncockle','charlock','hops','stubble'])
   for(const name of [...species,'wildflowers'])for(let variant=0;variant<3;variant++){
     const {attributes:a,index,ranges}=plantShape(name,variant)
     assert.ok(ranges[0]>0&&ranges[1]>ranges[0]&&ranges[2]>ranges[1])
@@ -60,12 +64,12 @@ test('templates keep ordered, finite detail tiers and the expected organs',()=>{
       assert.ok(Math.abs(n-1)<1e-5)
     }
     for(const part of [0,1])assert.ok(parts.has(part))
-    if(['maize','wheat','barley','rapeseed','sunflower','rye','oats'].includes(name))assert.ok(parts.has(2))
+    if(cropProfiles[name]?.cereal||['maize','rapeseed','sunflower','stubble'].includes(name))assert.ok(parts.has(2))
     if(name==='wildflowers')assert.ok(!parts.has(2))
-    const blooms=['rapeseed','wildflowers','sunflower','flax','buckwheat','potato'].includes(name)
+    const blooms=cropProfiles[name]?.blooms||['rapeseed','wildflowers','sunflower','flax','buckwheat','potato'].includes(name)
     assert.equal(parts.has(3),blooms)
     assert.equal(parts.has(4),blooms)
-    assert.equal(parts.has(5),name==='barley'||name==='wheat'||name==='rye')
+    assert.equal(parts.has(5),['barley','wheat','rye','spelt','einkorn','emmer','foxtailMillet','triticale'].includes(name))
     assert.equal(parts.has(6),name==='maize')
     assert.equal(parts.has(7),name==='maize')
   }
@@ -112,7 +116,8 @@ test('season, growth and wind do not reseed or upload plants in a fixed view',()
     const plot=createCrop({species:name,extent:3.74,seed:99,heightAt:()=>{visits++;return 0}})
     plot.update(camera,0)
     const before=snapshot(plot)
-    assert.ok(before.length>150)
+    // A mature hop bine has a three-metre alley.
+    assert.ok(before.length>(name==='hops'?10:150),name)
     const initial=visits,versions=()=>plot.group.children.map(m=>m.geometry.attributes.root.data.version)
     const data=versions()
     for(let i=1;i<=5;i++){

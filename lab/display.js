@@ -67,9 +67,9 @@ export async function createDisplay(container,gl){
     const wide=key==='wetland'||key==='backwater'||key==='pond'||key==='shallows',woods=key==='woodland'||key==='springWood'
     const range=specimen?7:habitats[key].range
     const forest=key==='primeval'
-    const bed=key==='vegetables'||key==='rootBed'||key==='fruitGarden'
+    const bed=!specimen&&!!habitats[key]?.views&&key!=='primeval'
     if(bed){
-      const cross=key==='rootBed'
+      const cross=habitats[key].cutaway
       soil=evening?0xffb875:cross?0xf9cb9c:0xffddb5
       zenith=mode==='cloud'?0xe6f6fe:evening?0xbdcff5:0xc2e8ff
       skyStrength*=cross?1.01:.938;intensity*=cross?.913:1.168
@@ -107,7 +107,7 @@ export async function createDisplay(container,gl){
     sun.target.position.copy(focus)
     const z=specimen?.77:key==='formal'?.41:bed&&!evening?.47:wall?.65:evening?-.85:-.39
     if(forest)sun.position.set(evening?.067:.62,evening?.375:1.24,-1)
-    else if(key==='rootBed'&&garden!=='overhead')sun.position.set(evening?-.82:-.46,evening?.38:.739,1.065)
+    else if(bed&&habitats[key].cutaway&&garden!=='overhead')sun.position.set(evening?-.82:-.46,evening?.38:.739,1.065)
     else if(kitchen)sun.position.set(-.873,evening?.47:.82,evening?-.538:.341)
     else if(bed&&!evening)sun.position.set(-.743,.947,.584)
     else sun.position.set(evening?-.82:-.68,evening?.47:1.04,z)

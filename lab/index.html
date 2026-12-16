@@ -25,6 +25,11 @@ body:not(.crops) .cropOnly,body:not(.grass) .grassOnly,body:not(.margin) .margin
 body:not(.border) .borderOnly,body:not(.vineyard) .vineOnly,body:not(.vineyard) #vineBay,.vineyard #relativeSpacing,body:not(.vineyard) #training,body:not(.vineyard) [data-view=training],body:not(.vineyard) [data-view=head],.vineyard [data-view=cob],body:not(.habitat) .biomeOnly,body:not(.band) .bandOnly,body:not(.strip) .stripOnly,body:not(.margin) #biomes{display:none!important}
 #cropPage{color:#e8f4bc;border-color:#e4ecbb85;background:#142018e6}
 #cropPage:hover{background:#e2ecbb;color:#15200f}
+#cropPage{max-width:149px;padding-inline:11px}
+#cropPage option{color:#e8f4bc;background:#172318}
+body.crops:not(.single) section button{font-size:clamp(16px,1.66vw,23px);padding-inline:clamp(7px,1vw,18px)}
+@media(max-width:580px){#cropPage{width:107px;padding-inline:5px}}
+@media(max-width:360px){#cropPage{width:88px}body.crops:not(.single) section button{font-size:13px}}
 @media(min-width:796px) and (max-width:1260px){
  body.crops:not(.single) header{grid-template-columns:auto 1fr auto}
  body.crops:not(.single) header>nav{justify-self:center}
@@ -38,6 +43,13 @@ body:not(.border) .borderOnly,body:not(.vineyard) .vineOnly,body:not(.vineyard) 
 #biomes button[aria-pressed=true]{color:#102212}
 #biomes button:focus-visible{outline-offset:1px}
 #biomes select{display:none}
+#biomes #farmSelect{display:block;color:#e3efaf;padding:6px 9px;width:124px;border-color:#e3efaf66}
+#biomes #farmSelect.chosen{color:#142018;background:#e2ecbb;width:auto}
+@media(min-width:836px) and (max-width:1190px){#biomes button{font-size:12px;padding:7px 6px}}
+@media(max-width:995px){#biomes [data-biome],#biomes #farmSelect{display:none}
+ #biomes #biomeSelect{display:block;color:#17220d;background:#e2ecbb;border:0;text-align:center;padding:7px 17px;font-size:14px}}
+#cultivation{padding:5px 10px;color:#e3efaf}
+.vineyard .sowing{display:none!important}
 @media(max-width:1030px){
  #biomes{bottom:68px}
  #biomes button{font-size:12px;padding:7px 8px}
@@ -155,11 +167,11 @@ body:has(#panel:not([hidden])) #plantLibrary{display:none}
 @media(max-width:796px){#plantLibrary{top:94px;right:12px;padding:6px 11px;font-size:12px}}
 </style></head>
 <body class="crops"><main></main><div id="labels"></div>
-<header><div class="brand"><strong><a href="https://github.com/maxliebscher/WeedsJS" target="_blank" rel="noopener" title="WeedsJS on GitHub">WeedsJS <sup>0.19.1</sup></a></strong>
+<header><div class="brand"><strong><a href="https://github.com/maxliebscher/WeedsJS" target="_blank" rel="noopener" title="WeedsJS on GitHub">WeedsJS <sup>0.20.0</sup></a></strong>
 <nav class="pair" aria-label="Collection"><button data-set="crops" aria-pressed="true">Crops</button><button data-set="grass" aria-pressed="false">Grass</button><button data-set="margin" aria-pressed="false">Biomes</button></nav></div>
-<nav aria-label="Camera"><button data-view="near">Detail</button><button data-view="design" aria-pressed="true">Field</button><button data-view="far">Overview</button><button class="cropOnly" data-view="cob" title="Inspect maize on the stalk. Adjust maturity to reveal the kernels.">Corn cob</button><button class="cropOnly" id="cropPage">Crops 7–12 ›</button><button data-view="training">Vine form</button><button data-view="head" title="Inspect the permanent wood and pruning cuts">Head</button><select id="training" aria-label="Vine training"><option value="arch">Single arch</option><option value="y">Y · Double arch</option><option value="lyre">Lyre</option></select><button class="marginOnly" id="habitat">Habitat</button><button title="Compare clustered roots with an even scatter" id="clumps" class="grassOnly">Clumps on</button></nav>
+<nav aria-label="Camera"><button data-view="near">Detail</button><button data-view="design" aria-pressed="true">Field</button><button data-view="far">Overview</button><button class="cropOnly" data-view="cob" title="Inspect maize on the stalk. Adjust maturity to reveal the kernels.">Corn cob</button><select class="cropOnly" aria-label="Crop collection" id="cropPage"></select><button data-view="training">Vine form</button><button data-view="head" title="Inspect the permanent wood and pruning cuts">Head</button><select id="training" aria-label="Vine training"><option value="arch">Single arch</option><option value="y">Y · Double arch</option><option value="lyre">Lyre</option></select><button class="marginOnly" id="habitat">Habitat</button><button title="Compare clustered roots with an even scatter" id="clumps" class="grassOnly">Clumps on</button></nav>
 <div class="status"><small id="stats"></small><button id="tune" aria-expanded="false" aria-controls="panel"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 5h4m4 0h8M2 15h8m4 0h4"/><circle cx="8" cy="5" r="2"/><circle cx="12" cy="15" r="2"/></svg>Tune</button></div></header><a id="plantLibrary" href="./plants.html">Plant library ↗</a>
-<nav class="pair" id="biomes" aria-label="Biome"><select id="biomeSelect" aria-label="Select biome"></select></nav>
+<nav class="pair" id="biomes" aria-label="Biome"><select id="biomeSelect" aria-label="Select biome"></select><select id="farmSelect" aria-label="Farm landscapes"><option disabled value="">Farmland</option></select></nav>
 <footer><span id="hint">Drag · Look around　 WASD · Walk　 Shift · Run</span>
 <label class="bar" id="maturityBar">Maturity <input id="cobSlider" type="range" min="0" max="100" step="1" value="60"><span id="maturityReadout">60%</span></label>
 <label class="bar" id="windBar">Wind <input id="wind" type="range" min="0" max="1.8" step=".01" value=".65"></label>
@@ -189,6 +201,7 @@ body:has(#panel:not([hidden])) #plantLibrary{display:none}
   <label class="biomeOnly"><b id="flowersName" style="font-weight:inherit">Wildflowers</b> <span id="flowersVal"></span><input id="flowers" type="range" min="0" max="200" step="5" value="100"></label>
   <label class="marginOnly">Soil moisture <span id="moistureVal"></span><input id="moisture" type="range" min="0" max="100" step="1" value="43"></label>
   <label class="marginOnly"><b id="disturbanceName" style="font-weight:inherit">Soil disturbance</b> <span id="disturbanceVal"></span><input id="disturbance" type="range" min="0" max="100" step="1" value="56"></label>
+  <label class="cropOnly sowing">Pattern <select id="cultivation"><option value="">Regular rows</option><option value="broadcast">Broadcast</option><option value="tramlines">Tramlines</option><option value="storm">Lodged crop</option><option value="uneven">Uneven ripening</option></select></label>
   <label class="cropOnly">Row spacing <span id="rowVal"></span><input id="row" type="range" min="60" max="190" step="5" value="100"></label>
   <label class="vineOnly">Between rows <select id="alleys"><option value="alternate">Grass &amp; tilled</option><option value="grass">Grass only</option></select></label>
   <label class="vineOnly">Wheel wear <span id="wearVal"></span><input id="wear" type="range" min="0" max="100" step="1" value="78"></label>

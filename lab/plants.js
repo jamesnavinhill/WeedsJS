@@ -1,6 +1,8 @@
+import {cropSets,families} from './crop-sets.js'
 import * as T from 'three/webgpu'
 import {plantCatalog,plantSeasons,sampleClimberPath} from 'weedsjs'
 import {habitats,buildHabitat,buildSpecimen,housePath} from './stages.js'
+import {harvestSites} from './harvest.js'
 import {createDisplay} from './display.js'
 
 const $=q=>document.querySelector(q),params=new URLSearchParams(location.search)
@@ -30,8 +32,8 @@ const cutHeight=()=>species?plantCatalog[species].profile.cutHeight??.022:site==
 const defaultSeason=key=>habitats[key]?.season??'peak'
 let season=plantSeasons.includes(params.get('season'))?params.get('season'):species?'peak':defaultSeason(site)
 let fruit=param('fruit',100,0,100)/100
-const bed=()=>!species&&['vegetables','fruitGarden','rootBed'].includes(site)
-const rootBed=()=>bed()&&site==='rootBed'
+const bed=()=>!species&&own(harvestSites,site)
+const rootBed=()=>bed()&&!!harvestSites[site].cutaway
 const cameraFor=name=>Object.keys(habitats[name].views??{})[0]
 let bedView=bed()&&own(habitats[site].views,params.get('view'))?params.get('view'):cameraFor(site)
 let underground=rootBed()?params.get('underground')!=='0':params.has('underground')&&params.get('underground')!=='0'
@@ -66,19 +68,21 @@ function hideGuide(){
 const low=()=>site==='pasture'||site==='path'||site==='hayfield'
 const catalogs=[
   ['Vegetable garden','vegetables'],['Fruit garden','fruitGarden'],['Root vegetables','rootBed'],
+  ['Alliums','bulbBed'],['Turnips & radishes','turnipBed'],['Heritage roots','heritageRoots'],['Brassicas','brassicas'],
+  ['Garden greens','leafBed'],['Salad rows','saladBed'],['Kitchen herbs','potHerbs'],['Perennial vegetables','perennialBed'],
   ['Hay meadow','hayfield'],['Spring bulbs','bulbs'],['Window boxes','window'],['Kitchen garden','border'],
   ['Clipped hedges','hedge'],['River bank','bank'],['Floating','floating'],['Pond surface','pond'],['Shallow water','shallows'],
   ['Spring woodland','spring'],['Dry stems','dried'],
   ['Pasture','pasture'],['Climbers','climber'],['Masonry','wall'],['Field margins','verge'],
   ['Primeval woodland','primeval'],['Woodland','woodland'],['Wetland','water'],['Grass','grass'],['Tall grasses','tall'],
-  ['Crops','crop'],['Vineyard','vineyard'],['Wildflowers','flower'],['Understory','understory']
+  ...cropSets.map((keys,i)=>[families[i],keys]),['Wildflowers','flower'],['Understory','understory']
 ]
 const list=[]
 for(const [title,name] of catalogs){
   const g=document.createElement('optgroup')
   g.label=title
-  for(const item of Object.values(plantCatalog)){
-    if(item.group!==name)continue
+  const members=Array.isArray(name)?name.map(key=>plantCatalog[key]):Object.values(plantCatalog).filter(item=>item.group===name)
+  for(const item of members){
     g.append(new Option(item.label,item.species));list.push(item.species)
   }
   $('#catalog').append(g)
@@ -130,13 +134,13 @@ function labels(){
   select('#underground',underground)
   label('#underground',underground?'Hide roots':'Show roots')
   $('#yieldLine').hidden=!produce||lifted()||season==='winter'
-  label('#yieldLine span',lift?'Plants':species==='cabbage'?'Head':site==='vegetables'&&!species?'Produce':'Fruit')
+  label('#yieldLine span',lift?'Plants':plantCatalog[species]?.profile.harvest==='head'?'Head':plantCatalog[species]?.profile.harvest==='cut'?'Foliage':bed()&&site!=='fruitGarden'?'Produce':'Fruit')
   const amount=Math.round(fruit*100)
   $('#yield').value=String(amount)
   label('#yieldVal',amount+'%')
   $('#harvest').hidden=!(produce||species==='redCurrant'||!species&&site==='cottage')||season==='winter'
   label('#harvest',returning?'Stop':fruit?'Harvest':produce?lift?'Replant':'Regrow':'Restore')
-  $('#dormant').hidden=species?world.triangles!==0:(site!=='windowBox'&&site!=='pond'&&site!=='vegetables'&&site!=='rootBed')||season!=='winter'
+  $('#dormant').hidden=species?world.triangles!==0:(site!=='windowBox'&&site!=='pond'&&!(bed()&&site!=='fruitGarden'))||season!=='winter'
   if(!$('#dormant').hidden){
     const noGrowth=species&&growth===0&&!plantCatalog[species].profile.basal
     const picked=lifted()&&fruit===0&&season!=='winter'
@@ -278,7 +282,7 @@ function showPlant(name,match=false){
   if(!species)previousSite={age,growth,season,fruit,wide,underground,bedView}
   if(!own(plantCatalog,name))return
   returning=false
-  underground=match&&rootBed()&&underground
+  underground=match&&rootBed()&&underground&&plantCatalog[name].profile.harvest==='lift'
   species=name;age=match?age:ageFor(name);growth=match&&plantCatalog[name].profile.basal?growth:1
   season=match?season:'peak';fruit=match?fruit:1;wide=false
   variant=0;lod='near'

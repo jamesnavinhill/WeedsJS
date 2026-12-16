@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/plants.html">Plant library</a> ·
+  <a href="#central-european-fields">Fields</a> ·
   <a href="#harvest">Harvest</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/API.md">API guide</a> ·
@@ -22,7 +23,24 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 
 ## Plant library
 
-**95 catalog entries · 23 biomes · 20 interactive habitats**
+**161 catalog entries · 39 biomes · 29 interactive habitats**
+
+### Central European fields
+
+<p align="center">
+  <a href="https://maxliebscher.github.io/WeedsJS/?biome=medieval&amp;light=noon"><img src="docs/media/ancient-field.webp" width="32%" alt="Spelt and emmer bending above poppies and corncockles"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/?biome=palatinate&amp;light=noon"><img src="docs/media/palatinate.webp" width="32%" alt="A vineyard, flowering tobacco, a wildflower border and wheat"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/?crop=hops&amp;light=noon&amp;view=near&amp;maturity=88"><img src="docs/media/hop-cones.webp" width="32%" alt="Green hop cones on a climbing bine"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=saxonGarden"><img src="docs/media/saxon-garden.webp" width="32%" alt="Red orache, leeks, cabbages and root vegetables in three rows"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=heritageRoots&amp;view=skirret"><img src="docs/media/skirret.webp" width="32%" alt="A cutaway shows clusters of tapered skirret roots"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/plants.html?site=brassicas"><img src="docs/media/brassicas.webp" width="32%" alt="Red and Savoy cabbage heads surrounded by spreading leaves"></a>
+</p>
+
+Walk between vines, flowering tobacco and wheat in the [Palatinate](https://maxliebscher.github.io/WeedsJS/?biome=palatinate&light=noon). In [Swabian lentils](https://maxliebscher.github.io/WeedsJS/?biome=albLentils&light=noon), oats rise above the low canopy. In the [Saxon kitchen garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=saxonGarden), pull a skirret root or cut garden orache and watch the shoots return.
+
+Compare [six grains](https://maxliebscher.github.io/WeedsJS/?crops=3&light=noon) or [pulses](https://maxliebscher.github.io/WeedsJS/?crops=4&light=noon) side by side. **Tune → Rows → Pattern** adds [wheel tracks](https://maxliebscher.github.io/WeedsJS/?crop=wheat&view=far&cultivation=tramlines&light=noon), broadcast sowing, uneven ripening or [storm damage](https://maxliebscher.github.io/WeedsJS/?crop=barley&view=far&cultivation=storm&light=noon). After harvest, explore the [stubble and straw](https://maxliebscher.github.io/WeedsJS/?biome=aftermath&light=sunset).
+
+Use [`createMixedField`](docs/API.md#mixed-fields) to plant several crops on one grid. Each planting point belongs to one species, even when the camera moves or the detail level changes. For [hop yards](docs/API.md#hops), the posts, wires and strings share one instanced draw.
 
 ### Harvest
 
@@ -37,7 +55,7 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 
 Pick one plant in the [vegetable garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables) or [fruit garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=fruitGarden). Tap it again to restore it. **Harvest** takes the whole crop. Watch the fruit return with **Regrow**. Cut a cabbage and its outer leaves stay in place. In the [root bed](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed), lift a beet or follow a stolon to a [potato](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&view=tubers).
 
-The three beds share a [planting plan and harvest API](docs/API.md#harvest). Use `getBedPlan` to place the same rows in another renderer. A single [surface map](docs/API.md#garden-surface-maps) packs leaf veins and fruit skin detail. Underground meshes and their skin map are opt-in. The lab cuts away the soil so you can inspect them.
+All twelve beds share a [planting plan and harvest API](docs/API.md#harvest). Use `getBedPlan` to place the same rows in another renderer. A single [surface map](docs/API.md#garden-surface-maps) packs leaf veins and fruit skin detail. Underground meshes and their skin map are opt-in. The lab cuts away the soil so you can inspect them.
 
 ### Primeval woodland
 
@@ -105,7 +123,7 @@ Select a plant name in any habitat to inspect its geometry. At the [old gateway]
 
 ### Individual plants and patches
 
-In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 95 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
+In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 161 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
 
 ```js
 import { createPlantGeometry, getPlantData, createStandGeometry, plantCatalog } from 'weedsjs/geometry'
@@ -140,9 +158,9 @@ Open any scene below. Drag to look around, walk with **WASD** and use **Tune** t
   </tr>
 </table>
 
-- **11 crops** · Grow maize, wheat, barley, rapeseed, sunflower, potato, sugar beet, oats, rye, flax and buckwheat. In the [maize close-up](https://maxliebscher.github.io/WeedsJS/?view=cob&maturity=65&tune=surface), raise **Maturity** to open the husk.
+- **41 field profiles** · Explore cereals, pulses, roots, oilseeds, dye plants, cover crops and stubble. In the [maize close-up](https://maxliebscher.github.io/WeedsJS/?view=cob&maturity=65&tune=surface), raise **Maturity** to open the husk.
 - **3 vine forms** · Compare a [single arch](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=arch&growth=24&light=noon), an [in-row double arch](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=y&growth=24&light=noon) and a [transverse lyre](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=lyre&growth=24&light=noon). Alternate tilled and grassy alleys between rows.
-- **23 biomes and a flower strip** · Follow a moisture gradient from [meadow to reeds](https://maxliebscher.github.io/WeedsJS/?biome=floodplain&light=noon), cut [wheel tracks](https://maxliebscher.github.io/WeedsJS/?biome=tracks&wide) through grass or mix [hollyhocks and sage](https://maxliebscher.github.io/WeedsJS/?biome=garden&layout=edge&view=far) along a garden edge.
+- **39 biomes and a flower strip** · Follow a moisture gradient from [meadow to reeds](https://maxliebscher.github.io/WeedsJS/?biome=floodplain&light=noon), cut [wheel tracks](https://maxliebscher.github.io/WeedsJS/?biome=tracks&wide) through grass or mix [hollyhocks and sage](https://maxliebscher.github.io/WeedsJS/?biome=garden&layout=edge&view=far) along a garden edge.
 
 ## Grass in motion
 
@@ -197,8 +215,10 @@ Open the URL Vite prints. The comparison lives at `/`, the plant library at `/pl
 | `npm test` | Tests placement, growth, weather, detail levels and buffer reuse. |
 | `npm run build` | Writes three standalone pages to `dist/`. Keep them together for offline navigation. |
 | `npm run check` | Exercises both backends in Chrome after building. Requires WebGPU. |
-| `npm run check:plants` | Tests all 95 entries, 20 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
-| `npm run motion` | Samples brightness changes in moving grass after building. Requires Chrome with WebGPU. |
+| `npm run check:plants` | Tests all 161 entries, 29 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
+| `npm run motion` | Samples brightness changes in moving grass after building. Add `-- --crops=3` for the third field comparison or `-- --crops=1 --wet` for wet crops. Requires Chrome with WebGPU. |
+
+Browser checks compare images in memory. Set `WEEDSJS_CAPTURE=1` in your environment to also keep the named screenshots under `test-results/`.
 
 ## License
 

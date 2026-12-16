@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {createRequire} from 'node:module'
 const {PNG}=createRequire(import.meta.url)('playwright-core/lib/utilsBundle')
+const capture=process.env.WEEDSJS_CAPTURE==='1'
 const browser=await chromium.launch({channel:'chrome'})
 const gl=process.argv.includes('--gl')
 try {
@@ -18,7 +19,7 @@ try {
     await page.mouse.move(0,0)
     await page.waitForSelector('canvas[data-loop-running=false]')
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))))
-    const data=await page.screenshot({path:'test-results/'+(gl?'gl-':'')+name+'.png'})
+    const data=await page.screenshot(capture?{path:'test-results/'+(gl?'gl-':'')+name+'.png'}:{})
     return PNG.sync.read(data).data
   }
   async function turn(value){
@@ -75,8 +76,12 @@ try {
       await page.click('#pause')
     }
   }
+  const choices=await page.locator('#plant option').evaluateAll(options=>options.map(o=>o.value))
+  assert.equal(choices.length,60)
+  assert.equal(new Set(choices).size,choices.length)
   for(const name of ['painterly','lawn','maize','wheat','barley','rapeseed','sunflower','vineyard',
     'potato','beet','oats','rye','flax','buckwheat',
+    'spelt','pea','phacelia','hops','woad','medieval','palatinate',
     'wildflowers','hayfield','dry','floodplain','reeds','thicket','tracks','garden']){
     await page.selectOption('#plant',name)
     const on=await shot('study-'+name)
