@@ -3,7 +3,7 @@ import {attribute,frontFacing,positionLocal,mix,texture,positionWorld,cameraView
   dot,vec2,vec3,vec4,float,fwidth,smoothstep as fadeBetween,cos,sin,normalize,reflect} from 'three/tsl'
 import {plantCatalog,createBiome,createVineyard,windowBoxLayout,createWallPlant,createPlantGeometry,getPlantMap,random} from 'weedsjs'
 
-import {gardenLeafTint,produceFinish,attachStorageDetail} from '../src/tissue.js'
+import {gardenLeafTint,produceFinish,attachStorageDetail,climberTint} from '../src/tissue.js'
 import {buildGarden,gardenViews} from './garden.js'
 import {buildHarvest,harvestSites} from './harvest.js'
 import {buildWoodland,woodlandViews} from './primeval.js'
@@ -379,7 +379,8 @@ export function buildSpecimen(species,opts){
   const primeval=plantCatalog[species].group==='primeval'
   const produce=!!plantCatalog[species].profile.harvest
   const tissueCrop=plantCatalog[species].group==='crop'&&geometry.userData.material.map==='tissue'
-  const textured=hedge||primeval||produce||tissueCrop
+  const climber=geometry.userData.material.map==='climber'
+  const textured=hedge||primeval||produce||tissueCrop||climber
   const mat=textured?new T.MeshStandardNodeMaterial(settings):new T.MeshStandardMaterial(settings)
   let detail
   if(textured){
@@ -402,6 +403,9 @@ export function buildSpecimen(species,opts){
       const tint=geometry.userData.material.map==='gardenLeaf'?gardenLeafTint(['savoy','kale','redCabbage'].includes(species)?'cabbage':species,sample):vec3(sample.g.sub(.5).mul(1.38))
       mat.colorNode=tint.mul(blade).add(1)
       if(opts.underground)attachStorageDetail(mat,vec4(part,attribute('uv','vec2').y,attribute('uv','vec2').x.mul(2).sub(1),0))
+    }else if(climber){
+      const palmate=['ivy','bostonIvy','houseVine'].includes(species)
+      mat.colorNode=climberTint(sample,palmate).mul(part.equal(1).select(1,0)).add(1)
     }else if(tissueCrop){
       // Use the field's own mipmapped veins and petal pleats in close inspection.
       const blade=part.equal(1).select(1.38,0)

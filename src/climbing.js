@@ -1,138 +1,15 @@
-import {MathUtils} from 'three'
-import {random,finite,positive} from './seed.js'
+import {Int8BufferAttribute} from 'three'
 import {plantBuilder,helpers} from './plants.js'
 import {climberProfiles} from './species.js'
 import {trainRose} from './climbing-rose.js'
+import {trainClimber,sampleClimberPath} from './climber-plan.js'
+import {holdfasts,inflorescence} from './climber-detail.js'
 
+export {sampleClimberPath}
 const {paint,vec}=helpers
-const {lerp,clamp}=MathUtils
 const tau=2*Math.PI
 const normal=vec(0,0,1)
-const cross=d=>vec(-d.y,d.x,0)
 const along=(p,d,s)=>p.clone().addScaledVector(d,s)
-
-function guideFor(kind){
-  if(kind==='houseVine')return [[0,0],[-.045,.64],[.08,1.56],[.19,2.1],[.62,2.24],[2.43,2.24]]
-  if(kind==='virginiaCreeper')return [[0,0],[.12,.52],[-.21,1.22],[-.17,1.68],[.24,2.38]]
-  return [[0,0],[-.07,.46],[.13,1.05],[.02,1.72],[.17,2.1]]
-}
-
-// Keep the supplied corners within a short, bounded turning radius. Resample
-// by distance so a long lintel and a short jamb share the same internode pitch.
-export function sampleClimberPath(path,spacing=.09){
-  positive(spacing,'spacing')
-  if(!Array.isArray(path)||path.length<2)throw new TypeError('path needs at least two [x, y] points')
-  const points=[]
-  for(const p of path){
-    if(!Array.isArray(p)||p.length!==2)throw new TypeError('path points must be [x, y] in wall meters')
-    const v=vec(finite(p[0],'path.x'),finite(p[1],'path.y'),0)
-    if(!points.length||v.distanceToSquared(points.at(-1))>1e-10)points.push(v)
-  }
-  if(points.length<2)throw new RangeError('path must have nonzero length')
-  const line=[points[0]]
-  for(let i=1;i<points.length-1;i++){
-    const p=points[i],a=points[i-1].clone().sub(p),b=points[i+1].clone().sub(p)
-    const r=Math.min(.23,.36*a.length(),.36*b.length())
-    a.normalize();b.normalize()
-    if(a.dot(b)>.9995)throw new RangeError('path may not double back at a single point')
-    const left=along(p,a,r),right=along(p,b,r)
-    for(let n=0;n<=6;n++){
-      const t=n/6
-      line.push(left.clone().lerp(p,t).lerp(p.clone().lerp(right,t),t))
-    }
-  }
-  line.push(points.at(-1))
-  const arc=[0]
-  for(let i=1;i<line.length;i++)arc.push(arc.at(-1)+line[i].distanceTo(line[i-1]))
-  const length=arc.at(-1),count=Math.max(2,Math.ceil(length/spacing))
-  if(count>768)throw new RangeError('Split long climbing paths into shorter plants')
-  const samples=[]
-  for(let i=0,k=1;i<=count;i++){
-    const s=i*length/count
-    while(k<arc.length-1&&arc[k]<s)k++
-    samples.push(line[k-1].clone().lerp(line[k],(s-arc[k-1])/(arc[k]-arc[k-1])))
-  }
-  samples[0].copy(points[0]);samples[count].copy(points.at(-1))
-  return {length,samples}
-}
-
-// The plan is independent of the requested mesh resolution. Repeated leaf
-// roots, tendrils, branch nodes and fruit remain registered across tiers.
-function trainingPlan(name,profile,options){
-  const grape=name==='houseVine',ivy=name==='ivy'
-  const {path=guideFor(name),depthAt,allowAt}=options
-  for(const [key,fn] of Object.entries({depthAt,allowAt})){
-    if(fn!=null&&typeof fn!=='function')throw new TypeError(key+' must be a function')
-  }
-  const project=(x,y)=>depthAt?finite(depthAt(x,y),'depthAt result'):0
-  const allowed=p=>(options.path!==undefined||p.y>=0)&&(!allowAt||!!allowAt(p.x,p.y))
-  const spacing=positive(options.internode??profile.internode,'internode')
-  const {length,samples}=sampleClimberPath(path,spacing)
-  const rng=random((options.seed??0)+9139+431*(options.variant??0))
-  const {leaf,fan,girth}=profile
-  const branches=[],leaves=[],bunches=[],n=samples.length-1
-  const main=samples.map((p,i)=>{
-    const t=i/n,axis=samples[Math.min(n,i+1)].clone().sub(samples[Math.max(0,i-1)]).normalize()
-    const jitter=i&&i<n?Math.sin(i*.87)*.012+(rng()-.5)*.021:0
-    const base=along(p,cross(axis),jitter)
-    const radius=girth*(.16+.84*(1-t)**1.43)
-    base.z=project(base.x,base.y)+radius+.004+Math.sin(t*Math.PI)*.009
-    return {p:base,t:.76*t,r:radius,axis}
-  })
-  branches.push(main)
-
-  function bud(at,dir,ratio,rank,hang){
-    const phi=Math.atan2(dir.y,dir.x)+.72*(rng()-.5)
-    const size=leaf*ratio*(.8+.36*rng())
-    const aim=vec(Math.cos(phi),Math.sin(phi)-.24-rng()*.46,.16+rng()*.36).normalize()
-    if(hang)aim.y-=.53
-    aim.normalize()
-    const tip=along(at.p,aim,size*.31)
-    tip.z=Math.max(project(tip.x,tip.y)+.018,tip.z+size*(.15+rng()*.42))
-    const end=along(tip,aim,size*.86)
-    if(!allowed(tip)||!allowed(end))return
-    const tone=rng(),twist=(rng()-.5)*1.02
-    leaves.push({base:at.p,tip,aim,size,twist,rank,tone,birth:Math.min(.934,at.t+.034)})
-  }
-
-  for(let i=1;i<=n;i++){
-    const joint=main[i],t=i/n,side=i%2?1:-1
-    const limit=grape?Math.min(.41,.94/length):.035
-    if(t<limit&&n>4)continue
-    const off=cross(joint.axis).multiplyScalar(side)
-    if(!grape||i%2===0||n<8)bud(joint,off,.89,i,false)
-    if(i===n||!grape&&i%3===0)continue
-    const span=fan*(.57+.75*rng())*(.58+.42*Math.sin(Math.PI*t))
-    const nodes=clamp(Math.ceil(span/(spacing*.95)),2,9)
-    let dir=off.clone().multiplyScalar(.79).addScaledVector(joint.axis,.28+rng()*.65)
-    dir.y+=grape?.41:.16
-    dir.normalize()
-    const shoot=[{...joint,r:Math.min(joint.r,girth*(grape?.31:.57))}]
-    for(let j=1;j<=nodes;j++){
-      const f=j/nodes
-      const turn=.54*(rng()-.5)+.19*side*Math.cos(i)
-      dir.applyAxisAngle(normal,turn)
-      const p=along(shoot.at(-1).p,dir,span/nodes)
-      if(!allowed(p))break
-      p.z=project(p.x,p.y)+lerp(joint.p.z-project(joint.p.x,joint.p.y),grape?.089:.039,f)+.013*Math.sin(i+j*2)
-      const node={p,t:joint.t+.115*f,r:girth*(grape?.28:.52)*(1-.76*f)}
-      p.z=Math.max(p.z,project(p.x,p.y)+node.r+.004)
-      shoot.push(node)
-      const orientation=cross(dir).multiplyScalar((j+i)%2?1:-1).addScaledVector(dir,.52)
-      bud(node,orientation,1.14-.36*f,j*3+i,false)
-      if(j===nodes)bud(node,dir,.64,i+1,true)
-      if(grape&&j===1&&i%3!==1&&p.y>.34){
-        const top=p.clone().add(vec(.038*(rng()-.5),-.048,.067))
-        const size=.79+.35*rng()
-        if(allowed(top)&&allowed(top.clone().add(vec(0,-.196*size,0)))){
-          bunches.push({base:p,top,size,birth:Math.min(.92,node.t+.10),spin:rng()*tau})
-        }
-      }
-    }
-    if(shoot.length>1)branches.push(shoot)
-  }
-  return {branches,leaves,bunches,length,project}
-}
 
 function stem(b,branch,sides,material,main){
   let x=normal.clone()
@@ -158,83 +35,132 @@ function stem(b,branch,sides,material,main){
   }
 }
 
+// Each segment expands from its previous ring, with coincident triangles
+// until the growing tip arrives. No needle running ahead of the live stem.
+// Store the duration in hinge.w, which is otherwise unused on wall meshes.
+function runner(b,branch,sides,material){
+  let x=branch[0].n.clone(),previous
+  for(let j=0;j<branch.length;j++){
+    const {p,r,t}=branch[j]
+    const axis=branch[Math.min(j+1,branch.length-1)].p.clone().sub(branch[Math.max(0,j-1)].p).normalize()
+    if(axis.lengthSq()<.5)axis.copy(branch[j].v)
+    if(Math.abs(x.dot(axis))>.987)x=Math.abs(axis.x)<.8?vec(1,0,0):vec(0,1,0)
+    x.addScaledVector(axis,-x.dot(axis)).normalize()
+    const y=vec().crossVectors(axis,x)
+    const ring=[]
+    for(let i=0;i<sides;i++){
+      const a=i*tau/sides
+      const n=sides===2?branch[j].n:x.clone().multiplyScalar(Math.cos(a)).addScaledVector(y,Math.sin(a))
+      const q=along(p,sides===2?y:n,sides===2?r*(i?1.32:-1.32):r)
+      ring.push({q,n,shade:.84+.16*Math.cos(a+.211*j)})
+    }
+    if(j){
+      const base=branch[j-1],k=b.mark()
+      for(let i=0;i<sides;i++){
+        const a=previous[i],c=ring[i],span=Math.max(1e-6,t-base.t)
+        b.point(a.q,a.n,material,base.t,0,a.shade,base.p,span,base.t,a.q)
+        b.point(c.q,c.n,material,t,0,c.shade,p,span,base.t,a.q)
+      }
+      for(let i=0;i<(sides===2?1:sides);i++){
+        const a=k+2*i,c=k+2*((i+1)%sides)
+        b.triangle(a,c,a+1,0);b.triangle(a+1,c,c+1,0)
+      }
+    }
+    previous=ring
+  }
+}
+
 function leafFrame(leaf){
-  const {tip,aim,twist}=leaf
-  const x=cross(aim).normalize().applyAxisAngle(aim,twist)
+  const {tip,aim,twist,site}=leaf
+  const x=vec().crossVectors(site.n,aim).normalize().applyAxisAngle(aim,twist)
   const face=vec().crossVectors(aim,x).normalize()
   return {tip,x,face}
 }
 
-// Both sides of the sinus share a raised midrib. Smaller serrations use
-// the same fold as the outline and disappear before the silhouette does.
-function palmate(b,node,level,palette,grape,project){
-  const {aim,size,birth}=node,{tip,x,face}=leafFrame(node)
-  const outline=grape?
-    [[.26,-.13],[.52,.04],[.52,.27],[.28,.29],[.615,.51],[.48,.67],[.255,.575],[.185,.826],[0,1]]:
-    [[.26,-.095],[.42,.09],[.28,.23],[.55,.47],[.186,.415],[0,1]]
-  const rim=level===0?(grape?[[.46,0],[.58,.46],[.25,.62],[0,1]]:[[.4,.02],[.49,.47],[.2,.43],[0,1]]):outline
+const lobes={
+  ivy:[[.079,-.067],[.148,-.093],[.235,-.096],[.316,-.072],[.405,-.083],[.384,-.018],[.326,.105],
+    [.329,.158],[.426,.217],[.498,.276],[.562,.366],[.604,.437],[.509,.423],[.387,.411],[.313,.379],
+    [.262,.393],[.226,.466],[.211,.572],[.163,.686],[.064,.861],[0,1]],
+  bostonIvy:[[.103,-.057],[.285,-.011],[.426,.125],[.503,.314],[.604,.677],[.419,.551],[.257,.461],[.206,.701],[.113,.808],[0,1]],
+  houseVine:[[.157,-.119],[.425,-.113],[.535,.07],[.509,.228],[.353,.272],[.528,.361],[.621,.532],[.455,.665],[.289,.582],[.186,.824],[0,1]]
+}
+function palmate(b,node,level,palette,name,s){
+  const {aim,size,birth,site,twist}=node,{tip,x,face}=leafFrame(node)
+  const slender=.83+node.tone*.31
   const emit=(v,t,mat,light,bias=0)=>{
-    const p=tip.clone().addScaledVector(aim,t*size).addScaledVector(x,v*size)
-      .addScaledVector(face,size*(.21*t*(1-t)-.19*Math.abs(v)-.067*t*t)+bias)
-    p.z=Math.max(p.z,project(p.x,p.y)+.0045)
-    const n=face.clone().addScaledVector(x,.52*v).addScaledVector(aim,.44*t-.16).normalize()
-    return b.point(p,n,mat,t,v*1.6,light,tip,0,birth,node.base)
+    const asym=v*slender*(1+twist*.214*Math.sign(v)+.028*Math.sin(13*t+twist*12))
+    const fold=.32*t*(1-t)-.26*Math.abs(v)-.113*t*t+.054*Math.sin(14*t+twist*3.1)*v
+    const p=along(tip,aim,t*size).addScaledVector(x,asym*size).addScaledVector(face,size*fold+bias)
+    s.constrain(p,site)
+    const n=face.clone().addScaledVector(x,.86*v+.074*Math.sin(16*t+twist*4)).addScaledVector(aim,.92*t-.296).normalize()
+    return b.point(p,n,mat,(t+.16)/1.16,v*1.6,light,tip,0,birth,node.base)
   }
-  const center=emit(0,.35,palette.blade,1.12)
+  const boston=name==='bostonIvy',grape=name==='houseVine'
+  const rim=level===2?lobes[name]:level===1?
+    [[.168,-.081],[.379,-.075],[.324,.138],[.454,.238],[.577,boston?.64:.428],[.374,boston?.53:.411],
+      [.258,boston?.51:.381],[.201,.612],[.08,.824],[0,1]]:
+    [[.381,.017],[.541,boston?.641:.436],[.228,.467],[0,1]]
+  const center=emit(0,.136,palette.blade,1.096)
   const loop=[[0,0],...rim,...rim.slice(0,-1).reverse().map(([x,y])=>[-x,y])]
   const edge=[]
   for(let i=0;i<loop.length;i++){
     const [v,t]=loop[i],next=loop[(i+1)%loop.length]
-    edge.push(emit(v,t,palette.blade,.81+.19*t))
-    if(level===2&&grape&&Math.hypot(next[0]-v,next[1]-t)>.18){
-      edge.push(emit(.5*(v+next[0])+.024*Math.sign(v),.5*(t+next[1])+.026,palette.blade,.95))
+    edge.push(emit(v,t,palette.blade,.81+.185*t+.042*Math.sin(i*3.1+twist)))
+    if(level===2&&(grape||boston)&&Math.hypot(next[0]-v,next[1]-t)>.166){
+      edge.push(emit(.5*(v+next[0])+.021*Math.sign(v),.5*(t+next[1])+.018,palette.blade,.967))
     }
   }
   for(let i=0;i<edge.length;i++)b.triangle(center,edge[(i+1)%edge.length],edge[i],0)
-  if(level>0){
-    for(const [v,t] of (level===1?[[0,1]]:grape?[[0,1],[.615,.51],[-.615,.51],[.47,.05],[-.47,.05]]:[[0,1],[.55,.47],[-.55,.47]])){
-      // Match the exact triangles of the folded blade so no rib is suspended.
-      const id=emit(-.012,.35,palette.vein,.96,size*.006)
-      emit(.012,.35+(v===0?0:.027),palette.vein,.96,size*.006)
-      emit(v,t,palette.vein,.95,size*.006)
-      b.triangle(id,id+1,id+2,0)
-    }
+  if(level===2){
+    // A restrained midrib remains legible in vertex-colour exports.
+    // Finer branching veins live in a single, mipmapped material lookup.
+    const id=emit(-.008,.136,palette.vein,.946,size*.0047)
+    emit(.008,.136,palette.vein,.946,size*.0047)
+    emit(0,1,palette.vein,.907,size*.0022)
+    b.triangle(id,id+1,id+2,0)
   }
 }
 
-function compound(b,node,level,palette,project){
-  const {tip,x,face}=leafFrame(node)
-  const {size,aim,birth}=node
-  for(let i=-2;i<=2;i++){
-    const shift=i*.62
+function divided(b,node,level,palette,name,s){
+  const {tip,x,face}=leafFrame(node),{size,aim,birth,site}=node
+  const single=name==='honeysuckle',five=name==='virginiaCreeper'
+  const count=single?0:five&&level>0?2:1
+  for(let i=-count;i<=count;i++){
+    const shift=i*(five&&level===0?.978:five?.591:1.034)
     const d=aim.clone().multiplyScalar(Math.cos(shift)).addScaledVector(x,Math.sin(shift))
     const across=vec().crossVectors(face,d)
-    const length=size*(1-.158*Math.abs(i))
+    const length=size*(1-(five?.163:.231)*Math.abs(i))
+    const width=single?.314:five?level===0?.272:.177:.244
     const steps=level===0?2:level===1?4:8
     for(let j=0;j<=steps;j++){
       const t=j/steps
-      const w=.013+Math.sin(Math.PI*t**1.18)*.183*(steps===8&&j%2?.84:1)
+      const w=.012+Math.sin(Math.PI*t**(single?.916:1.18))**(single?.681:.887)*width*(steps===8&&j%2&&five?.824:1)
       const cols=level?3:2
       let k
       for(let m=0;m<cols;m++){
-        const s=m*2/(cols-1)-1
-        const p=along(tip,d,length*t).addScaledVector(across,w*length*s)
-          .addScaledVector(face,length*(.124*Math.sin(t*Math.PI)-w*Math.abs(s)*.27-.13*t*t))
-        p.z=Math.max(p.z,project(p.x,p.y)+.0045)
-        const n=face.clone().addScaledVector(across,.29*s).addScaledVector(d,.57*t-.18).normalize()
-        const id=b.point(p,n,palette.blade,t,s,(.76+.31*t)*(s===0?1.18:.91),tip,0,birth,node.base)
+        const side=m*2/(cols-1)-1
+        const p=along(tip,d,length*t).addScaledVector(across,w*length*side)
+          .addScaledVector(face,length*(.124*Math.sin(t*Math.PI)-w*Math.abs(side)*.27-.13*t*t))
+        s.constrain(p,site)
+        const n=face.clone().addScaledVector(across,.416*side).addScaledVector(d,.57*t-.18).normalize()
+        const id=b.point(p,n,palette.blade,t,side,(.763+.31*t)*(side===0?1.198:.916),tip,0,birth,node.base)
         k??=id
       }
-      if(j)for(let m=0;m<cols-1;m++){
-        const v=k+m
-        b.triangle(v-cols,v,v-cols+1,0)
-        b.triangle(v,v+1,v-cols+1,0)
-      }
+      if(j)b.strip(k,cols,0)
     }
   }
 }
 
-
+// A folded kite keeps the entire compound leaf at stand distance.
+function silhouette(b,node,palette,s){
+  const {tip,x,face}=leafFrame(node),{base,size,aim,birth,site}=node
+  const k=b.mark()
+  for(const [v,t] of [[0,0],[-.536,.366],[0,1],[.536,.366]]){
+    const p=t?along(tip,aim,t*size).addScaledVector(x,v*size):base
+    b.point(t?s.constrain(p,site):p,face,palette.blade,t,v,.689+.446*t,base,0,birth,base)
+  }
+  b.triangle(k,k+1,k+3,0);b.triangle(k+2,k+1,k+3,0)
+}
 function grapes(b,cluster,level){
   const {base,top,size,birth,spin}=cluster
   const neck=along(top,vec(0,-1,0),size*.145)
@@ -242,7 +168,7 @@ function grapes(b,cluster,level){
   b.stalk([base,top,neck],[.0042,.0038,.0016],stem,0,3,birth,base)
   const violet=[paint(0x9abb45,0x37233e,.06,4),paint(0xb4be45,0x51436f,.076,4),
     paint(0x85a536,0x432440,.074,4)]
-  if(!level){
+  if(level<=0){
     b.stalk([top,along(top,vec(0,-1,0),.052*size),neck],
       [.031,.047,.009].map(v=>v*size),violet[1],0,6,birth,base)
     return
@@ -284,33 +210,74 @@ export function roseTiers(options){
   return trainRose(climberProfiles.climbingRose,options,sampleClimberPath,stem)
 }
 
+
+export function climberTiers(name,options){
+  if(name==='climbingRose')return roseTiers(options)
+  const {seed=0,variant=0}=options
+  if(!Number.isSafeInteger(seed)||!Number.isInteger(variant)||variant<0||variant>2)throw new RangeError('Invalid climber seed or variant')
+  const plan=trainClimber(name,options)
+  return level=>buildClimber(name,plan,level)
+}
+
 export function climberShape(name,level,options){
+  return climberTiers(name,options)(options.lod==='stand'?-1:level)
+}
+
+function buildClimber(name,plan,level){
   const profile=climberProfiles[name]
-  if(name==='climbingRose')return roseTiers(options)(options.lod==='stand'?-1:level)
-  const {branches,leaves,bunches,length,project}=trainingPlan(name,profile,options)
+  const {branches,leaves,bunches,heads,length,support,fasteners}=plan
   const b=plantBuilder(name)
-  const grape=name==='houseVine',creeper=name==='virginiaCreeper'
+  const grape=name==='houseVine',creeper=profile.attachment==='pads'
   const trunk=paint(grape?0x5c4231:0x685236,0x725440,.06,6)
-  const stemMat=paint(creeper?0x9b4332:0x62843e,grape?0x825025:0x983722,.33,2)
+  const stemMat=paint(creeper?0x9b4332:0x62843e,grape?0x825025:0x883b22,.33,2)
+  const petiole=paint(creeper?0xc55939:0x679237,creeper?0xac2f1e:0xb69236,.31,7)
   for(const [i,nodes] of branches.entries()){
-    stem(b,nodes,i?[3,3,4][level]:[4,6,9][level],i?stemMat:trunk,!i)
+    const sides=i?[2,2,3,4][level+1]:[3,4,6,8][level+1]
+    runner(b,nodes,sides,i?stemMat:trunk)
   }
-  const vein=paint(grape?0xa9bf58:0x95b177,creeper?0xe58142:0xb4a159,.46,5)
-  const palettes=Array.from({length:6},(_,i)=>{
-    const t=i/5,blade=paint(profile.green,profile.ripe,.76,1)
-    blade.a.lerp(paint(profile.tips,0,0).a,t*t*.81)
+  const vein=paint(grape?0x88aa48:0x678e52,creeper?0xcf7130:0x75914c,.46,5)
+  const palettes=Array.from({length:10},(_,i)=>{
+    const t=i/9,blade=paint(profile.green,profile.ripe,.736,1)
+    blade.a.lerp(paint(profile.tips,0,0).a,t*t*.677)
+    if(creeper)blade.b.lerp(paint(0xff9a22,0,0).a,t*t*t*.891)
     blade.b.multiplyScalar(.71+.46*t)
     return {blade,vein}
   })
+  const ranges=[]
   for(const node of leaves){
-    if(level===0&&node.rank%4===0)continue
-    const {base,tip,birth,size,tone}=node
-    const palette=palettes[Math.min(5,Math.floor(tone*6))]
+    const {base,tip,birth,size,tone,site}=node
+    const palette=palettes[Math.min(9,Math.floor(tone*10))]
     const r=size*(grape?.018:.013)
-    b.stalk([base,tip],[r,r*.71],stemMat,0,3,birth,base,base)
-    if(creeper)compound(b,node,level,palette,project)
-    else palmate(b,node,level,palette,grape,project)
+    const start=b.mark()
+    if(level<0)silhouette(b,node,palette,support)
+    else{
+      if(level>0)b.stalk([base,tip],[r,r*.71],petiole,0,3,birth,base,base)
+      else{
+        const {x}=leafFrame(node)
+        for(const p of [base,tip])for(const side of [-1,1]){
+          b.point(along(p,x,side*r),site.n,petiole,0,side,1,base,0,birth,base)
+        }
+        b.strip(start+2,2,0)
+      }
+      if(lobes[name])palmate(b,node,level,palette,name,support)
+      else divided(b,node,level,palette,name,support)
+    }
+    ranges.push([start,b.mark(),site])
   }
   for(const cluster of bunches)grapes(b,cluster,level)
-  return {...b.finish(),pathLength:length,shootCount:branches.length,leafCount:leaves.length,bunchCount:bunches.length}
+  for(const head of heads)inflorescence(b,name,head,level)
+  if(level===2)holdfasts(b,profile.attachment,fasteners,support)
+  const shape=b.finish()
+  // Snorm8 keeps a per-blade tangent plane even on the back of a wall,
+  // with four extra bytes per vertex and no per-frame pose uploads.
+  const bytes=new Int8Array(shape.attributes.position.count*4)
+  for(let i=0;i<bytes.length;i+=4){bytes[i+2]=127;bytes[i+3]=78}
+  const frame=new Int8BufferAttribute(bytes,4,true)
+  for(const [start,end,{n,air,lift}] of ranges){
+    const light=Math.min(1,.486+lift*6+air*2.52)
+    for(let i=start;i<end;i++)frame.setXYZW(i,n.x,n.y,n.z,light)
+  }
+  shape.attributes.attachment=frame
+  return {...shape,pathLength:length,shootCount:branches.length,leafCount:leaves.length,
+    bunchCount:bunches.length,bloomCount:profile.blooms?heads.length:undefined,attachmentCount:fasteners.length}
 }

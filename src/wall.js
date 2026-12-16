@@ -1,12 +1,15 @@
 import * as T from 'three/webgpu'
 import {attribute,positionGeometry,normalGeometry,transformNormalToView,vec3,normalize,
-  mix,float,smoothstep,sin,length} from 'three/tsl'
+  mix,float,smoothstep,sin,length,cross,dot} from 'three/tsl'
 import {finite,positive,unit,fieldState,LeafMaterial,pigment,centroid,gustNode,maps} from './foliage.js'
 import {plantCatalog,getPlantTemplate} from './geometry.js'
-import {roseTiers} from './climbing.js'
+import {climberTiers} from './climbing.js'
+import {attachClimberDetail} from './tissue.js'
 
 function wallMaterial(u,info){
   const vine=info.group==='climber',grape=info.species==='houseVine',rose=info.species==='climbingRose'
+  const trained=vine&&!rose
+  const support=trained?attribute('attachment','vec4'):null
   const mat=new LeafMaterial({side:T.DoubleSide})
   const organ=attribute('organ','vec4'),hinge=attribute('hinge','vec4')
   const anchor=attribute('anchor','vec3'),tint=attribute('tint','vec4')
@@ -15,13 +18,19 @@ function wallMaterial(u,info){
   const leaf=kind.equal(1).or(kind.equal(5))
   const age=u.ripe.add(float(.5).sub(birth).mul(.11)).add(u.stress.mul(.22)).saturate()
   let open=smoothstep(birth,birth.add(vine?.062:.19),u.growth)
+  if(trained){
+    const advance=u.growth.sub(birth).div(hinge.w.max(.000001)).saturate()
+    open=hinge.w.greaterThan(0).select(advance,open)
+  }
   if(info.profile.blooms){
     const bloom=smoothstep(rose?.066:.12,rose?.218:.4,age).mul(smoothstep(.69,.93,age).oneMinus())
-    const fruit=smoothstep(.56,.88,age)
+    let fruit=smoothstep(.56,.88,age)
+    if(info.species==='clematis')fruit=fruit.max(u.winter)
     open=open.mul(kind.equal(3).select(bloom,kind.equal(4).select(vine?fruit.mul(u.fruit):fruit,1)))
   }
   if(vine&&info.species!=='ivy'){
-    const bare=leaf.or(kind.equal(4)).or(kind.equal(3))
+    let bare=leaf.or(kind.equal(3)).or(kind.equal(7))
+    if(info.species!=='clematis')bare=bare.or(kind.equal(4))
     open=open.mul(bare.select(u.winter.oneMinus(),1))
   }else if(!vine)open=open.mul(kind.equal(3).select(u.winter.oneMinus(),1))
   // The runner stays attached. Leaf tips respond to wind as a rotation
@@ -31,29 +40,32 @@ function wallMaterial(u,info){
   const phase=hinge.x.mul(12).add(hinge.y.mul(19)).add(hinge.z.mul(8))
   const pressure=gustNode(hinge,u,.11,.44).mul(u.wind.clamp(-2,2))
   const flutter=sin(u.time.mul(4.35).add(phase)).mul(u.gusts)
-  const angle=pressure.mul(u.direction.x.mul(.12).add(flutter.mul(.086)))
+  const angle=pressure.mul(u.direction.x.mul(.12).add(flutter.mul(.086))).clamp(-.26,.26)
   const axis=positionGeometry.sub(hinge.xyz)
   const s=sin(angle),c=angle.cos()
   const sway=leaf.select(open,0)
-  const offset=vec3(axis.x.mul(c.sub(1)).sub(axis.y.mul(s)),axis.x.mul(s).add(axis.y.mul(c.sub(1))),0)
-  const p=mix(base,pose,open).add(offset.mul(sway))
+  const plane=trained?normalize(support.xyz):null
+  const rotate=v=>trained?v.mul(c).add(cross(plane,v).mul(s)).add(plane.mul(dot(plane,v)).mul(c.oneMinus())):
+    vec3(v.x.mul(c).sub(v.y.mul(s)),v.x.mul(s).add(v.y.mul(c)),v.z)
+  const p=mix(base,pose,open).add(rotate(axis).sub(axis).mul(sway))
   const growth=vine?float(1):u.growth
   mat.positionNode=p.mul(u.height.div(info.height)).mul(growth)
   const up=leaf.select(.17,.05)
   const n=normalGeometry
-  const rolled=vec3(n.x.mul(c).sub(n.y.mul(s)),n.x.mul(s).add(n.y.mul(c)),n.z)
+  const rolled=rotate(n)
   mat.normalNode=normalize(centroid(transformNormalToView(mix(n,rolled,sway).add(vec3(0,up,.035)))))
   let color=mix(tint.rgb,ripe,smoothstep(grape?.8:.63,grape?1.125:.98,age.add(u.autumn.mul(.52))))
   if(grape){
     const berry=mix(mix(tint.rgb,pigment(0xa34b46),smoothstep(.43,.62,age)),ripe,smoothstep(.56,.82,age))
     color=kind.equal(4).select(berry,color)
   }
-  const shade=smoothstep(.008,.113,p.z).mul(.33).add(.77)
+  const shade=trained?support.w.mul(.504).add(.681):smoothstep(.008,.113,p.z).mul(.33).add(.77)
   const wet=u.wet.mul(.84)
   mat.colorNode=centroid(color.mul(shade).mul(wet.mul(-.23).add(1)))
+  if(trained)attachClimberDetail(mat,organ,grape||info.species==='ivy'||info.species==='bostonIvy')
   const exposure=leaf.select(.92,.73)
   const film=grape?kind.equal(4).select(wet.mul(.4).add(.46),wet):wet
-  mat.surface(tint.a,exposure,smoothstep(3,10,length(hinge.xyz.sub(u.eye))).mul(.22),film)
+  mat.surface(tint.a,exposure,smoothstep(3,10,length(hinge.xyz.sub(u.eye))).mul(.22),trained?film.max(.085):film)
   mat.fieldNode=maps(u,pressure,shade,float(0),wet,u.stress,age)
   return mat
 }
@@ -64,6 +76,22 @@ function vector(input,label){
   return new T.Vector3(...xyz.map(x=>finite(x,label)))
 }
 
+// Stable counting sort at upload time. A growing plant submits the live
+// prefix plus at most one unfinished bucket, still with a single draw.
+function growthRanges(index,organ){
+  const n=64,ends=new Uint32Array(n),src=index.array,sorted=new src.constructor(src.length)
+  const bucket=i=>T.MathUtils.clamp(Math.floor(organ.getW(src[i])*n),0,n-1)
+  for(let i=0;i<src.length;i+=3)ends[bucket(i)]+=3
+  for(let i=1;i<n;i++)ends[i]+=ends[i-1]
+  const cursor=ends.slice()
+  for(let i=src.length-3;i>=0;i-=3){
+    const j=cursor[bucket(i)]-=3
+    sorted[j]=src[i];sorted[j+1]=src[i+1];sorted[j+2]=src[i+2]
+  }
+  src.set(sorted)
+  return ends
+}
+
 // +X right, +Y up, +Z out from the wall. Host transforms still apply.
 // The path, its depth samples and any opening mask are evaluated at creation.
 export function createWallPlant(options={}){
@@ -72,6 +100,7 @@ export function createWallPlant(options={}){
   const info=plantCatalog[species]
   if(!info||!['wall','climber'].includes(info.group))throw new RangeError('Unknown wall plant')
   if(info.group==='wall'&&options.path!=null)throw new RangeError('Only climbers use a path')
+  if(!info.profile.attachment&&(options.support!=null||options.supportAt!=null))throw new RangeError('This species requires a flat guide')
   const y=vector(up,'up'),z=vector(normal,'normal').normalize()
   const x=new T.Vector3().crossVectors(y,z)
   if(x.lengthSq()<1e-10)throw new RangeError('up and normal must define a wall plane')
@@ -91,12 +120,12 @@ export function createWallPlant(options={}){
   if(!auto&&!stand&&(!Number.isInteger(fixed)||!info.lods[fixed]))throw new RangeError('Invalid plant detail level')
   const levels=auto?(quality?[0,1,2]:[0,1]):[stand?'stand':fixed]
   if(auto&&info.profile.standAt)levels.push('stand')
-  // Keep one guide and opening test per plant. The compact rose retains
-  // every joint. Defer the rest unless a relief callback needs sampling.
-  const bake=auto&&species==='climbingRose'?roseTiers(options):null
+  // Compute one skeleton and one set of surface samples. Delay detailed
+  // meshes until needed. Relief under individual blade edges is baked now.
+  const bake=auto&&info.group==='climber'?climberTiers(species,options):null
   const lazy=bake&&!options.depthAt
   const mat=wallMaterial(u,info)
-  const meshes=new Map(),bounds=new T.Box3()
+  const meshes=new Map(),ranges=new WeakMap(),bounds=new T.Box3()
   let outline=null,active=null
   function load(level){
     if(meshes.has(level))return meshes.get(level)
@@ -114,11 +143,13 @@ export function createWallPlant(options={}){
     mesh.receiveShadow=receiveShadow
     mesh.visible=false
     mesh.frustumCulled=false
+    if(info.profile.attachment)ranges.set(mesh,growthRanges(g.index,g.attributes.organ))
     meshes.set(level,mesh)
     group.add(mesh)
     if(!outline&&raw.pathLength!=null){
       outline={length:raw.pathLength,shoots:raw.shootCount,leaves:raw.leafCount,bunches:raw.bunchCount??0}
       if(raw.bloomCount!=null)outline.blooms=raw.bloomCount
+      if(raw.attachmentCount!=null)outline.attachments=raw.attachmentCount
     }
     return mesh
   }
@@ -139,13 +170,20 @@ export function createWallPlant(options={}){
     box.min.multiplyScalar(scale);box.max.multiplyScalar(scale)
     const visible=!bounds.isEmpty()&&d<distance&&u.growth.value>0&&frustum.intersectsBox(box)
     if(active)active.visible=false
-    if(visible){active=load(level);active.visible=true}
+    if(visible){
+      active=load(level);active.visible=true
+      const ends=ranges.get(active)
+      if(ends){
+        const bin=Math.min(ends.length-1,Math.floor(u.growth.value*ends.length))
+        active.geometry.setDrawRange(0,ends[bin])
+      }
+    }
   }
   return {group,outline,update,setConditions:state.setConditions,
     setGrowth(value){u.growth.value=unit(value,'growth')},
     setHeight(value){
-      if(species==='climbingRose'&&options.clearanceAt&&value!==height){
-        throw new RangeError('Rebuild masked roses at the new height to preserve clearance')
+      if(info.group==='climber'&&(options.clearanceAt||options.support||options.supportAt)&&value!==height){
+        throw new RangeError('Rebuild fitted climbers at the new height to preserve clearance')
       }
       u.height.value=positive(value,'height')
     },

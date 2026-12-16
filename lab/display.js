@@ -232,7 +232,7 @@ export async function createDisplay(container,gl){
     if(specimen){
       const floating=plantCatalog[view].profile.floating
       const flat=['cabbage','strawberry','pumpkin','whiteClover','plantain','daisy','dandelion','stonecrop','wallFern','woodFern','lawn','redClover'].includes(view)
-      const facing=['houseVine','climbingRose','virginiaCreeper','ivy','trailingPelargonium'].includes(view)
+      const facing=['houseVine','climbingRose','virginiaCreeper','ivy','bostonIvy','honeysuckle','clematis','trailingPelargonium'].includes(view)
       focus.set(0,0,0)
       eye.set(facing?.52:.81,floating?2.2:flat?1.46:facing?.17:.48,floating?1.61:flat?1.94:facing?2.77:2.33)
     }else{

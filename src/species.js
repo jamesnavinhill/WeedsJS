@@ -131,12 +131,18 @@ export const wildPlantProfiles=Object.freeze({
 })
 
 export const climberProfiles=Object.freeze({
-  ivy:Object.freeze({label:'Ivy',height:2.1,internode:.081,leaf:.112,girth:.0095,fan:.32,
-    green:0x23532c,tips:0x669044,ripe:0x3a6232,detail:2.2,mid:5.7}),
-  virginiaCreeper:Object.freeze({label:'Virginia creeper',height:2.38,internode:.133,leaf:.144,girth:.008,fan:.44,
+  ivy:Object.freeze({label:'Ivy',height:2.1,internode:.078,leaf:.116,girth:.0095,fan:.64,attachment:'rootlets',standAt:11.5,
+    green:0x18482d,tips:0x86b845,ripe:0x316039,detail:2.2,mid:5.7}),
+  virginiaCreeper:Object.freeze({label:'Virginia creeper',height:2.38,internode:.121,leaf:.155,girth:.008,fan:.78,attachment:'pads',standAt:12.8,
     green:0x376627,tips:0x91aa43,ripe:0xb52926,detail:2.82,mid:6.7}),
+  bostonIvy:Object.freeze({label:'Boston ivy',height:2.46,internode:.097,leaf:.158,girth:.009,fan:.76,
+    green:0x295a2a,tips:0x9bb636,ripe:0xc0371d,detail:2.66,mid:6.4,attachment:'pads',standAt:12.5}),
+  honeysuckle:Object.freeze({label:'Woodbine honeysuckle',height:2.31,internode:.112,leaf:.098,girth:.0063,fan:.485,
+    green:0x255438,tips:0x8cb641,ripe:0xaf8a34,detail:2.81,mid:6.76,attachment:'twining',blooms:true,standAt:12}),
+  clematis:Object.freeze({label:"Traveller's joy",height:2.58,internode:.146,leaf:.154,girth:.0062,fan:.69,
+    green:0x36662e,tips:0x9dbc4a,ripe:0xb39c50,detail:2.94,mid:6.96,attachment:'petioles',blooms:true,standAt:13}),
   climbingRose:Object.freeze({label:'Climbing rose',height:2.43,internode:.108,leaf:.171,girth:.017,fan:.32,
     green:0x21462c,tips:0x7d9d3e,ripe:0xa36532,blooms:true,detail:3.37,mid:7.84,standAt:14}),
-  houseVine:Object.freeze({label:'House grapevine',height:2.24,internode:.167,leaf:.189,girth:.035,fan:.49,
+  houseVine:Object.freeze({label:'House grapevine',height:2.24,internode:.167,leaf:.189,girth:.035,fan:.58,attachment:'tendrils',standAt:15,
     green:0x46681e,tips:0x99b941,ripe:0xd08b2b,detail:3.58,mid:7.85})
 })

@@ -48,7 +48,7 @@ Plants use local meters with Y pointing up. Roots default to the origin. A wall 
 | Primeval woodland | `ostrichFern`, `bracken`, `royalFern`, `butterbur`, `giantHorsetail`, `hartsTongue` |
 | Low cover | `whiteClover`, `daisy`, `plantain`, `dandelion` |
 | Clipped hedges | `boxHedge`, `yewHedge` |
-| Wall climbers | `ivy`, `virginiaCreeper`, `houseVine`, `climbingRose` |
+| Wall climbers | `ivy`, `bostonIvy`, `virginiaCreeper`, `honeysuckle`, `clematis`, `houseVine`, `climbingRose` |
 | Masonry joints | `stonecrop`, `wallFern` |
 | Field margins | `wildCarrot`, `chicory`, `bugloss`, `mullein`, `yarrow` |
 | Woodland | `woodFern` |
@@ -152,7 +152,7 @@ console.log(patch.roots, patch.lod, patch.index.length / 3)
 
 The two geometry calls are alternatives for a host that manages its own chunks. They bake one indexed draw per species and patch. Each variant and retained fruit amount is built once per call. Positions and joints include each root transform. The arrays follow the [single-plant layout](#buffers-for-another-renderer) and switch to 32-bit indices above 65,535 vertices. A baked patch stores its root count in `roots` or `geometry.userData.roots`. It has no animated wind, contact, lighting, per-instance vigor or camera fades. Cache the result per chunk and dispose of the geometry when unloading it.
 
-`plantCatalog[key].stand` indicates a compact representation for wild plants, understory plants, clipped hedges and climbing roses. It preserves the indexed detail levels in `lods` and adds the string selector `lod: 'stand'`. The shape groups leaves, stems and flower heads separately, keeping their height, pigment and growth channels. For other species the batch helpers use `'far'` by default. Pass `lod: 'near'` or any supported level to bake the same roots at that detail.
+`plantCatalog[key].stand` indicates a compact representation for wild plants, understory plants, clipped hedges and wall climbers. It preserves the indexed detail levels in `lods` and adds the string selector `lod: 'stand'`. The shape groups leaves, stems and flower heads separately, keeping their height, pigment and growth channels. For other species the batch helpers use `'far'` by default. Pass `lod: 'near'` or any supported level to bake the same roots at that detail.
 
 `standAt` sets the transition distance in meters for wild or understory plants. The renderer staggers a short overlap per root and narrows each layer around its attachment. Both layers share the material and weather. This can temporarily draw two forms of a root. The first thirteen groups of the [catalog](#individual-plant-geometry) use this automatically as single-species fields. Set `standAt: false` to keep the ordinary far mesh until the distance cutoff. A custom engine can choose its own switch distance and overlap using the two baked meshes.
 
@@ -545,9 +545,69 @@ vine.update(camera, seconds, 0.45)
 fern.update(camera, seconds, 0.45)
 ```
 
-A wall uses local X to the right, Y up, Z outwards. Set `origin`, `normal` and optional `up` in the parent frame. Ivy, Virginia creeper, climbing roses and the house grapevine take a path of at least two local `[x, y]` anchors. The first point is the root. Straight sections are resampled by distance and corners are rounded within the adjacent spans. Avoid a 180° reversal. Use separate guides for long walls or sharp returns.
+A wall uses local X to the right, Y up and Z outwards. Set `origin`, `normal` and `up` in the parent frame. The root is the first point of the optional `path`. Supply at least two local `[x, y]` anchors in meters. Straight sections are sampled by distance and turns rounded within their adjacent spans. Avoid an immediate 180° reversal. `wallFern` and `stonecrop` use a single point on a joint. [Climbing roses](#climbing-roses) have their own flat guide and bloom controls.
 
-Optional `depthAt(x, y)` supplies shallow surface relief in meters along local Z. `allowAt(x, y)` limits new lateral growth beside an opening. Draw the main guide around the opening and leave room for leaf tips. The guide does not raycast arbitrary meshes. The path, internode spacing, optional masks and seed are construction inputs. Recreate a plant after the edit, then call `dispose()` on the old one. A climber's `outline` reports its guide length and branch, leaf and fruit counts. Three distance tiers are available on High, two on Eco. Climbing roses add a compact `stand` mesh at long range and report the flower count in `outline.blooms`. A fixed `lod` loads just that mesh. `wallFern` and `stonecrop` use a single point on a joint instead of a guide.
+### Climbing over a support
+
+[Open the Climber lab](https://maxliebscher.github.io/WeedsJS/climbers.html) and choose **Replay growth**. Switch to **Back** to follow the same runner down the other side. **Copy JS** exports the current plant settings.
+
+```js
+import { createWallPlant } from 'weedsjs'
+
+const ivy = createWallPlant({
+  species: 'ivy', seed: 57,
+  support: { type: 'wall', height: 1.68, depth: 0.46 },
+  path: [[-1.1, -0.8], [-0.9, 0], [0.2, 1.6], [0.8, 2.14], [0.7, 3.36]],
+  density: 1.35, spread: 0.77, drape: 0.74, castShadow: true
+})
+scene.add(ivy.group)
+
+// In the host render loop
+ivy.setGrowth(Math.min(1, seconds / 8))
+ivy.update(camera, seconds, 0.48)
+```
+
+All six species accept the same construction options through `createWallPlant`, `getPlantData`, `getPlantTemplate` and `createPlantGeometry`.
+
+| Species | Habit and seasonal detail |
+| --- | --- |
+| `ivy` | Evergreen, lobed blades with pale veins. Aerial rootlets sit against the support. |
+| `bostonIvy` | Broad three-lobed leaves, short tendrils with pads and warm autumn color. |
+| `virginiaCreeper` | Five narrow leaflets and adhesive pads. The leaves redden in autumn. |
+| `honeysuckle` | A twining lead, paired leaves, pale tubular flowers and red berries. |
+| `clematis` | Curling leaf stalks, cream flowers and silky seed heads that persist through winter. |
+| `houseVine` | A woody trained stock, tendrils and hanging grape clusters. |
+
+The support describes the contact surface in plant space. Supply the actual wall, frame or post in the host scene. At the default scale, one guide unit is one meter. As with other wall plants, overriding the plant's top-level `height` scales the entire result.
+
+| Support | Unfolded coordinates |
+| --- | --- |
+| Omitted | A flat XY facade. Use `depthAt(x, y)` for shallow relief. |
+| `{ type: 'wall', height: h, depth: d }` | Negative Y starts on the ground in front. From 0 to h the guide climbs the front face. From h to h + d it crosses the cap, then descends the rear face. |
+| `{ type: 'corner' }` | Negative X is on the front face. At zero the path turns 90° and continues down local −Z. |
+| `{ type: 'pole', radius: r }` | X measures arc length around a vertical post, starting on +Z. One turn is 2πr. Omit the path for the species-specific default winding. |
+| `supportAt(x, y, out)` | For a custom surface, set `out.position`, `out.normal` and the local X tangent `out.right` on the supplied vectors. Use a smooth, approximately meter-spaced parameterization. |
+
+The custom sampler runs at skeleton construction. It does not raycast a scene or follow later changes to the host mesh. `surfaceAt` remains available to place stand roots on terrain.
+
+### Density, openings and growth
+
+- `density` ranges from 0 to 2. Zero retains the woody lead. Raising the value adds shoots and leaves to stable sites. Optional `densityAt(x, y)` returns a local foliage multiplier from 0 to 1.
+- `spread` controls the typical reach of a side shoot in meters, from 0 to 3. `internode` sets the sampling pitch. `wander` and `drape` range from 0 to 1 and control lateral wander and the share of hanging shoots.
+- `allowAt(x, y)` tests lateral sites. For an opening, use `clearanceAt(x, y)` with a signed distance in meters, positive outside. Keep anchors clear. A blocked leg searches a bounded strip for a detour, then checks the rounded route. Add a waypoint if the available corridor is too narrow. Use smooth relief and allow room for leaves on tight custom surfaces.
+- Set `growth` between 0 and 1 or call `setGrowth` to reveal or rewind the same plant. `setConditions` controls season, maturity and wetness. Rebuild after changing guides, supports, masks or density. Call `dispose()` on the old plant.
+
+```js
+const aroundWindow = createWallPlant({
+  species: 'bostonIvy', seed: 57, season: 'autumn', maturity: 0.88,
+  path: [[-0.245, 0], [0.129, 2.563]],
+  clearanceAt: (x, y) => Math.hypot(x, y - 1.312) - 0.538
+})
+```
+
+A visible plant uses one draw per pass. High selects near, mid, far or stand. Eco omits near. A fixed `lod` loads just one tier. `outline` reports guide length and counts of shoots, planned leaves, bunches, attachments and flower clusters where applicable. A growing plant submits a prefix of its triangle buffer. The threshold is quantized to 64 buckets and the actual vertex motion is continuous.
+
+For custom renderers, `getPlantMap('climber')` returns a clamped, linear, 192 × 192 RGBA detail map. Apply red to palmate leaves (ivy, Boston ivy and the grapevine), green to other leaflets and blue and alpha to pigment and grain. Keep the material opaque. The raw `attachment.xyz` holds each blade's support normal and W its exposure. Stem segments use positive `hinge.w` as their growth duration, starting at `organ.w`. Other organs open over 0.062 growth units.
 
 In the lab, open **Old gateway → Edit vine**. Drag a handle to move it. The dashed curve previews the guide and the geometry changes on release. **Copy path** copies the factory call. Use **Reset vine** to restore the initial shape. The same `path`, `depthAt` and `allowAt` are supported by the CPU geometry functions in local wall coordinates.
 

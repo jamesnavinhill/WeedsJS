@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/plants.html">Plant library</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/contact.html">Contact lab</a> ·
+  <a href="https://maxliebscher.github.io/WeedsJS/climbers.html">Climber lab</a> ·
   <a href="#central-european-fields">Fields</a> ·
   <a href="#harvest">Harvest</a> ·
   <a href="#quick-start">Quick start</a> ·
@@ -24,7 +25,7 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 
 ## Plant library
 
-**161 catalog entries · 39 biomes · 29 interactive habitats**
+**164 catalog entries · 39 biomes · 29 interactive habitats**
 
 ### Central European fields
 
@@ -122,9 +123,19 @@ Move **Maturity** from bud to bloom on the [pond](https://maxliebscher.github.io
 
 Select a plant name in any habitat to inspect its geometry. At the [old gateway](https://maxliebscher.github.io/WeedsJS/plants.html?site=gateway), use **Edit vine** to train the grapevine over the arch.
 
+### Climbers
+
+<p align="center">
+  <a href="https://maxliebscher.github.io/WeedsJS/climbers.html?site=wall&amp;species=ivy&amp;view=detail"><img src="docs/media/ivy.webp" width="32%" alt="English ivy crossing a limestone wall cap"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/climbers.html?site=window&amp;species=bostonIvy&amp;season=autumn&amp;spread=90"><img src="docs/media/boston-ivy.webp" width="32%" alt="Autumn Boston ivy growing around a round window"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/climbers.html?site=pole&amp;species=honeysuckle&amp;view=detail&amp;spread=68"><img src="docs/media/honeysuckle.webp" width="32%" alt="Honeysuckle winding around a post with cream and pink trumpets"></a>
+</p>
+
+In the [Climber lab](https://maxliebscher.github.io/WeedsJS/climbers.html), replay growth from ground level over a wall, try a corner or a post and vary the spread and density. Compare English ivy, Boston ivy, Virginia creeper, honeysuckle, traveller’s joy and the house grapevine. [Use the same guides](docs/API.md#climbing-over-a-support) in a scene or a geometry worker.
+
 ### Individual plants and patches
 
-In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 161 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
+In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 164 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
 
 ```js
 import { createPlantGeometry, getPlantData, createStandGeometry, plantCatalog } from 'weedsjs/geometry'
@@ -217,7 +228,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the contact lab at `/contact.html` and the light study at `/example.html`. **High** caps rendering at 60 FPS and **Eco** at 30. Add `?gl` to try the WebGL 2 fallback.
+Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the contact lab at `/contact.html`, the climber lab at `/climbers.html` and the light study at `/example.html`. **High** caps rendering at 60 FPS and **Eco** at 30. Add `?gl` to try the WebGL 2 fallback.
 
 | Command | Result |
 | --- | --- |
@@ -225,7 +236,8 @@ Open the URL Vite prints. The comparison lives at `/`, the plant library at `/pl
 | `npm run build` | Writes four standalone pages to `dist/`. Keep them together for offline navigation. |
 | `npm run check` | Exercises both backends in Chrome after building. Requires WebGPU. |
 | `npm run check:contacts` | Checks body penetration, leaf spacing and a field walk on both backends. |
-| `npm run check:plants` | Tests all 161 entries, 29 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
+| `npm run check:climbers` | Checks four supports, growth, replay, seasonal changes, copying a setup and mobile layout on both backends. |
+| `npm run check:plants` | Tests all 164 entries, 29 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
 | `npm run motion` | Samples brightness changes in moving grass after building. Add `-- --crops=3` for the third field comparison or `-- --crops=1 --wet` for wet crops. Requires Chrome with WebGPU. |
 
 Browser checks compare images in memory. Set `WEEDSJS_CAPTURE=1` in your environment to also keep the named screenshots under `test-results/`.

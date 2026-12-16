@@ -50,7 +50,7 @@ const lifted=()=>plantCatalog[species]?.profile.harvest==='lift'
 const harvestable=()=>!!plantCatalog[species]?.profile.harvest||species==='redCurrant'
 let wide=params.has('wide')&&!species&&!!habitats[site].wide
 const ageFor=key=>plantCatalog[key].profile.harvest?.79:key==='houseVine'||key==='vineyard'||key==='bramble'?.86:
-  plantCatalog[key].profile.pads?.54:key==='redCurrant'?.68:key==='shrubRose'?.6:key==='virginiaCreeper'?.89:key==='maize'?.93:plantCatalog[key].group==='crop'?.61:.46
+  plantCatalog[key].profile.pads?.54:key==='redCurrant'?.68:key==='shrubRose'?.6:key==='virginiaCreeper'||key==='bostonIvy'?.89:key==='maize'?.93:plantCatalog[key].group==='crop'?.61:.46
 let age=param('maturity',100*(species?ageFor(species):habitats[site].age),0,100)/100
 let wind=param('wind',47,0,125)/100
 const seed=Math.floor(param('seed',0,0,2147483647))

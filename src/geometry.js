@@ -15,6 +15,7 @@ import {tallGrassProfiles} from './stems.js'
 import {grassProfiles,ribbons} from './blades.js'
 import {vineTemplate,vineyardProfile,vineyardLayout,vinePixels,fixingX,run} from './vine-form.js'
 import {climberShape} from './climbing.js'
+import {climberPixels} from './climber-detail.js'
 import {floretPixels} from './sunflower.js'
 import {padPixels} from './aquatics.js'
 import {palmatePixels} from './butterbur.js'
@@ -42,7 +43,7 @@ function register(species,profile,group,variants=3){
   const label=profile.label??names[species]??species[0].toUpperCase()+species.slice(1)
   const distances=grass?[11,6.2]:vine?[5.08,1.52]:[profile.mid,profile.detail]
   if(lods===extra)distances.push(species==='maize'?1.82:1.94)
-  const materialMap=group==='hedge'?species:vine?'vine':species==='butterbur'?'palmate':
+  const materialMap=group==='climber'&&profile.attachment?'climber':group==='hedge'?species:vine?'vine':species==='butterbur'?'palmate':
     species==='hartsTongue'?'strap':profile.harvest==='pick'?'produce':
     species==='beetroot'||species==='cabbage'||profile.gardenLeaf?'gardenLeaf':
     profile.pads&&species!=='pondweed'?'pad':group==='understory'||profile.blooms||Object.hasOwn(wildPlantProfiles,species)||
@@ -66,11 +67,14 @@ const organNames=Object.freeze(['stem','leaf','head','flower','fruit','awn','hus
 const rootParts=Object.freeze([...organNames,'root','tuber'])
 const vineParts=Object.freeze(['stock','shoot','leaf','berry','petiole','peduncle','cane','tie','wire','spur','cut'])
 const bladeParts=Object.freeze(['base','blade','ear'])
-const groveParts=Object.freeze(['stem','leaf','tendril','flower','grape','vein','bark'])
+const groveParts=Object.freeze(['stem','leaf','tendril','flower','grape','vein','bark','petiole','holdfast'])
+const honeyParts=Object.freeze(groveParts.map((x,i)=>i===4?'berry':x))
+const clematisParts=Object.freeze(groveParts.map((x,i)=>i===4?'seedHead':x))
 const roseParts=Object.freeze(['stem','leaf','shoot','flower','hip','vein','bark'])
 const hedgeParts=Object.freeze(['core','leaf'])
 const hedgeChannels=['leaf depth','new growth','fold','leaf edge']
 const dataMaps={
+  climber:{channels:['palmate veins','leaflet veins','leaf pigment','tissue grain'],wrap:'clamp',generate:climberPixels},
   boxHedge:{channels:hedgeChannels,wrap:'repeat',generate:()=>hedgePixels(false)},
   yewHedge:{channels:hedgeChannels,wrap:'repeat',generate:()=>hedgePixels(true)},
   produce:{channels:['leaf veins','leaf relief','fruit streaks','cuticle pores'],wrap:'clamp',generate:producePixels},
@@ -111,6 +115,7 @@ function selection(species,o){
   const height=positive(plan?.height??o.height??info.height,'height')
   const material={colorSpace:'linear-srgb',vertexColors:true,doubleSided:true,roughness:info.profile.floating?.64-.29*wetness:.91-.54*wetness,
     metalness:0,map:info.materialMap,organs:info.group==='grass'?bladeParts:species==='vineyard'?vineParts:
+      species==='honeysuckle'?honeyParts:species==='clematis'?clematisParts:
       species==='climbingRose'?roseParts:info.group==='climber'?groveParts:info.group==='hedge'?hedgeParts:underground?rootParts:organNames}
   if(underground)material.storageMap='rootSkin'
   if(info.profile.harvest==='pick')material.fruitRoughness=.91-.54*lerp(info.profile.fruitGloss,1,wetness)
@@ -293,12 +298,14 @@ function climberPose(s){
   const factor=s.height/info.height,grape=new Color(0xa34b46),ripe=new Color(),tip=new Vector3()
   return (i,out)=>{
     const part=a.organ.getX(i),start=a.organ.getW(i)
-    if(s.season==='winter'&&s.species!=='ivy'&&[1,3,4,5].includes(part))return false
+    const winter=s.season==='winter'
+    if(winter&&s.species!=='ivy'&&(part===1||part===3||part===5||part===7||part===4&&s.species!=='clematis'))return false
     const age=sat(maturity+(.5-start)*.11+.22*drought)
-    let open=ramp(start,start+.062,growth)
-    if(s.species==='climbingRose'){
+    const span=a.hinge.getW(i)
+    let open=span>0?sat((growth-start)/span):ramp(start,start+.062,growth)
+    if(info.profile.blooms){
       if(part===3)open*=ramp(.066,.218,age)*(1-ramp(.69,.93,age))
-      if(part===4)open*=ramp(.56,.88,age)*s.fruit
+      if(part===4)open*=(winter&&s.species==='clematis'?1:ramp(.56,.88,age))*s.fruit
     }
     if(open<=.00001)return false
     const {p,n,c,joint}=out

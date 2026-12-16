@@ -10,6 +10,7 @@ import {gardenLeafPixels} from './cabbage.js'
 
 import {storagePixels} from './storage.js'
 import {producePixels} from './produce.js'
+import {climberPixels} from './climber-detail.js'
 
 // Draw dry split fibres into one small wrapping tile. The ground beneath
 // a swath remains ordinary soil. Only the raised bundles use this map.
@@ -70,6 +71,18 @@ function surfaceMap(material,organ,source=florets){
   }
   material.addEventListener('dispose',release)
   return texture(source.map,centroid(vec2(organ.z.mul(.5).add(.5),organ.y)))
+}
+
+const climbers={name:'Climber leaf veins',pixels:climberPixels,users:0}
+export function climberTint(detail,palmate){
+  const vein=palmate?detail.r:detail.g
+  const grain=detail.b.sub(.5).mul(.368).add(detail.a.sub(.5).mul(.194))
+  return vec3(1.684,.821,.436).mul(vein).add(grain)
+}
+export function attachClimberDetail(material,organ,palmate){
+  const detail=surfaceMap(material,organ,climbers)
+  const mask=centroid(organ.x.equal(1).select(1,0))
+  material.colorNode=material.colorNode.mul(climberTint(detail,palmate).mul(mask).add(1))
 }
 
 export function gardenLeafTint(name,detail){
