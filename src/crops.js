@@ -13,7 +13,7 @@ import {
   viewportSize,cameraProjectionMatrix,texture,attribute,uniform,min,vec2,vec3,float,mix,sin,cos,smoothstep,dot,normalize,abs,length,max,
   fwidth,positionGeometry,normalGeometry,transformNormalToView
 } from 'three/tsl'
-import {cellSeed,finite,positive,unit,fieldState,gustNode,centroid,pigment,maps,LeafMaterial,groundDetail,releaseGroundDetail} from './foliage.js'
+import {cellSeed,tileKeyFor,finite,positive,unit,fieldState,gustNode,centroid,pigment,maps,LeafMaterial,groundDetail,releaseGroundDetail} from './foliage.js'
 import {plantShape,cropProfiles,understoryProfiles} from './plants.js'
 import {tallGrassProfiles} from './stems.js'
 import {attachStraw,attachSunflowerDetail,attachLeafDetail,attachProduce,attachGardenLeaf,attachStorageDetail,attachPadDetail,attachPalmateDetail,attachStrapDetail} from './tissue.js'
@@ -573,8 +573,9 @@ function createStand(species,profile,options){
   const colors=species==='hollyhock'
   const families=mixAt||reeds||colors?new Uint8Array(area):null
   const active=new Map(),free=[],pages=[]
+  const tileKey=tileKeyFor(limit)
   const frustum=new T.Frustum(),clip=new T.Matrix4(),previous=new T.Matrix4()
-  const probe=new T.Vector3(),box=new T.Box3()
+  const probe=new T.Vector3(),box=new T.Box3(),activePlanes=frustum.planes.slice()
   let ax,az,groundMap,valid=false,disposed=false
 
   // Each plant fits inside a vertical cylinder. Bound the combination of
@@ -608,8 +609,8 @@ function createStand(species,profile,options){
   // Gather visible stalks in fixed pages per silhouette and detail tier.
   // Wind, contact, light and growth never re-upload the instance stream.
   let macro=false
-  const batches=templates.map(template=>template.ranges.map((range,level)=>({template,level,range,pool:[],used:0})))
-  const distant=silhouettes.map(template=>({template,level:-1,range:template.ranges[0],pool:[],used:0}))
+  const batches=templates.map(template=>template.ranges.map((range,level)=>({template,level,range,pool:[],pageIndex:0})))
+  const distant=silhouettes.map(template=>({template,level:-1,range:template.ranges[0],pool:[],pageIndex:0}))
   // A fixed layout cannot fill more slots in one draw than there are
   // roots of that variant, including during a detail transition.
   let pageSize
@@ -679,7 +680,7 @@ function createStand(species,profile,options){
   }
   function include(batch,slot,k,scale){
     const array=slot.array
-    const page=batch.pool[Math.floor(batch.used++/pageSize)]??allocate(batch)
+    const page=batch.pool[batch.pageIndex]??allocate(batch)
     const dst=page.data.array,j=page.data.stride*page.count++
     for(let i=0;i<stride;i++)dst[j+i]=array[k+i]
     if(page.data.stride>stride){
@@ -689,6 +690,7 @@ function createStand(species,profile,options){
     if(amounts&&!lift)dst[j+9]=amounts[k/12]
     page.geometry.boundingBox.expandByPoint(probe.set(array[k],array[k+1],array[k+2]))
     page.scale=Math.max(scale,page.scale)
+    if(page.count===pageSize)batch.pageIndex++
   }
   function expand(b,scale){
     const pad=radius*scale
@@ -813,8 +815,10 @@ function createStand(species,profile,options){
       let end=q<=floor?distance:Math.min(distance,2.3+Math.sqrt((1-q)/((q-floor)*thin)))
       if(wide)end=Math.min(end,14+9*Math.sqrt(floor/q))
       const k=order.length*stride
-      scatter.set([a,y,b,scale,Math.cos(angle),Math.sin(angle),vigor,variation,w,end,
-        ground?ground.sx:tx,ground?ground.sz:tz],k)
+      scatter[k]=a;scatter[k+1]=y;scatter[k+2]=b;scatter[k+3]=scale
+      scatter[k+4]=Math.cos(angle);scatter[k+5]=Math.sin(angle)
+      scatter[k+6]=vigor;scatter[k+7]=variation;scatter[k+8]=w;scatter[k+9]=end
+      scatter[k+10]=ground?ground.sx:tx;scatter[k+11]=ground?ground.sz:tz
       if(pattern){
         const angle=sample.lodging*(1.14+.24*variation)
         const yaw=sample.bearing+.32*(variation-.5)
@@ -839,10 +843,15 @@ function createStand(species,profile,options){
       if(first)array.set(slot.array.subarray(0,stride*first))
       slot.array=array
     }
-    for(let i=0;i<order.length;i++){
+    for(let i=0;i<order.length;){
       const k=order[i]
-      if(families)slot.families[first+i]=families[k/stride]
-      for(let j=0;j<stride;j++)slot.array[(first+i)*stride+j]=scatter[k+j]
+      let end=i+1
+      while(end<order.length&&order[end]===order[end-1]+stride)end++
+      const length=end-i,destination=(first+i)*stride
+      if(length>1)slot.array.set(scatter.subarray(k,k+length*stride),destination)
+      else for(let j=0;j<stride;j++)slot.array[destination+j]=scatter[k+j]
+      if(families)for(let n=i;n<end;n++)slot.families[first+n]=families[order[n]/stride]
+      i=end
     }
   }
 
@@ -859,7 +868,7 @@ function createStand(species,profile,options){
     const cells=Math.ceil(windowRadius)
     for(let i=Math.max(-limit,x-cells);i<=Math.min(limit-1,x+cells);i++){
       for(let j=Math.max(-limit,z-cells);j<=Math.min(limit-1,z+cells);j++){
-        const key=i+':'+j
+        const key=tileKey(i,j)
         const radius=Math.hypot(i-x,j-z)
         if(radius>windowRadius)continue
         // Both the camera and the plant can approach a tile corner.
@@ -882,6 +891,26 @@ function createStand(species,profile,options){
       pairLeaves(close,stride,Math.min(1.05,2*Math.sqrt(row*pitch)),(x+.5)*side,(z+.5)*side,side*.5)
     }
   }
+  // For a large slot, keep only planes that can cut through a plant.
+  // Float32 rounding preserves order, so rounding the extrema encloses
+  // every stored root, including heights sampled in double precision.
+  function selectPlanes(slot,planes,heightScale){
+    if(slot.count<32)return 6
+    const b=slot.bounds,maxSize=Math.fround(slot.reach)*heightScale
+    let count=0
+    for(let i=0;i<6;i++){
+      const plane=planes[i],n=plane.normal
+      const x=n.x<0?Math.fround(b.max.x):Math.fround(b.min.x)
+      const y=n.y<0?Math.fround(b.max.y):Math.fround(b.min.y)
+      const z=n.z<0?Math.fround(b.max.z):Math.fround(b.min.z)
+      const padding=plane.pad<0?plane.pad*maxSize:0
+      const lower=n.x*x+n.y*y+n.z*z+plane.constant+padding
+      const error=64*Number.EPSILON*(Math.abs(n.x*x)+Math.abs(n.y*y)+Math.abs(n.z*z)+
+        Math.abs(plane.constant)+Math.abs(padding)+1)
+      if(!(lower>=-.002+error))activePlanes[count++]=plane
+    }
+    return count
+  }
   let remaining
   function update(camera,time,wind=.65,contact=null,debug=false){
     if(disposed)return
@@ -902,8 +931,8 @@ function createStand(species,profile,options){
       p.count=p.scale=0
       p.geometry.boundingBox.makeEmpty()
     }
-    for(const variant of batches)for(const batch of variant)batch.used=0
-    for(const batch of distant)batch.used=0
+    for(const variant of batches)for(const batch of variant)batch.pageIndex=0
+    for(const batch of distant)batch.pageIndex=0
     const scale=u.height.value/profile.height
     const planes=frustum.planes
     for(const a of planes){
@@ -911,6 +940,8 @@ function createStand(species,profile,options){
     }
     for(const slot of active.values()){
       if(!slot.count||!frustum.intersectsBox(expand(box.copy(slot.bounds),scale*slot.reach)))continue
+      const planeCount=selectPlanes(slot,planes,scale)
+      const candidates=planeCount===6?planes:activePlanes
       const tile=fixed?0:Math.max(0,Math.hypot((slot.x+.5)*side-eye.x,(slot.z+.5)*side-eye.z)-side*Math.SQRT1_2-.002)
       const array=slot.array
       stalk:for(let k=0;k<stride*slot.count;k+=stride){
@@ -920,8 +951,8 @@ function createStand(species,profile,options){
         const a=array[k],h=array[k+1],b=array[k+2],size=array[k+3]*scale
         const dx=eye.x-a,dz=eye.z-b,d2=dx*dx+dz*dz
         if(d2>(end+.002)**2)continue
-        for(let i=0;i<6;i++){
-          const plane=planes[i],n=plane.normal
+        for(let i=0;i<planeCount;i++){
+          const plane=candidates[i],n=plane.normal
           if(n.x*a+n.y*h+n.z*b+plane.constant+plane.pad*size<-.002)continue stalk
         }
         // Use the low bits of the plant's immutable 16-bit variation seed.

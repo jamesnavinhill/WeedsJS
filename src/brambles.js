@@ -33,6 +33,14 @@ function blackberry(b,rng,h,variant){
     const u=1-t
     return u*u*u*a+3*u*u*t*c1+3*u*t*t*c2+t*t*t*d
   }
+  const detailedStations=[0,.25,.375,.5,.55,.58,.60,.617,.633,.65,.672,.705,.75,.875,1]
+  const radii=[.0122,.0092,.0063,.0040,.0021]
+  const radiusAt=t=>{
+    if(t===1)return radii[4]
+    const segment=Math.min(3,Math.floor(t*4)),fraction=t*4-segment
+    return radii[segment]+(radii[segment+1]-radii[segment])*fraction
+  }
+  const detailRadii=detailedStations.map(radiusAt)
 
   // Four broad, bowed primocanes rise from the same crown, crest, and then
   // travel out and down. Sampling one smooth cubic keeps the cane itself
@@ -46,14 +54,23 @@ function blackberry(b,rng,h,variant){
       .addScaledVector(side,(rng()-.5)*.044)
     const startLift=.68+.12*rng(),bowLift=1.90+.10*rng(),tipHeight=.10+.14*rng()
     const innerReach=reach*(.15+.09*rng()),outerReach=reach*(.72+.12*rng())
-    const path=Array.from({length:5},(_,j)=>{
-      const t=j/4
+    const pathAt=t=>{
       return step(root,d,cubic(0,innerReach,outerReach,reach,t),
         cubic(0,startLift*crownLift,bowLift*crownLift,tipHeight,t),lateral*Math.sin(Math.PI*t))
-    })
-    const radii=[.0122,.0092,.0063,.0040,.0021]
-    b.stalk(path,radii,i%3===0?caneLight:cane,0,3,-.08,root,root)
-    canes.push({path,root,a,d,reach})
+    }
+    const path=[0,.25,.5,.75,1].map(pathAt)
+    const caneMat=i%3===0?caneLight:cane
+    b.stalk(path,radii,caneMat,0,3,-.08,root,root,{coarse:true})
+    const detailPath=detailedStations.map(pathAt)
+    b.stalk(detailPath,detailRadii,caneMat,0,3,-.08,root,root,
+      {indexLevel:2,stationT:detailedStations})
+    const pointOnCane=t=>{
+      let j=0
+      while(j<detailedStations.length-2&&t>detailedStations[j+1])j++
+      const f=(t-detailedStations[j])/(detailedStations[j+1]-detailedStations[j])
+      return detailPath[j].clone().lerp(detailPath[j+1],f)
+    }
+    canes.push({path,pointOnCane,root,a,d,reach})
     leafNodes.push({p:path[3],a,root,level:0,birth:.035+i*.013,down:true})
     if(i===0)crownNodes.push({p:path[2],a,root,level:0,birth:.07,down:true})
     if(i<2)archNodes.push({p:path[4],a,root,level:1,birth:.18+i*.016,down:true})
@@ -240,23 +257,23 @@ function blackberry(b,rng,h,variant){
 
   const laterals=[]
   for(let i=0;i<4;i++){
-    const caneInfo=canes[i],p=caneInfo.path[2].clone().lerp(caneInfo.path[3],.66)
+    const caneInfo=canes[i],origin=caneInfo.path[2].clone().lerp(caneInfo.path[3],.66)
     const side=direction(caneInfo.a+(i%2?1:-1)*(.76+.08*rng()))
-    const tip=step(p,side,.185+.035*rng(),.035+.055*rng(),(rng()-.5)*.08)
-    const mid=p.clone().lerp(tip,.52).add(vec(0,.018,0))
-    const path=[p,mid,tip]
-    const anchor=p
-    b.stalk(path,[.0045,.0031,.00165],i%2?cane:caneLight,1,3,.22,anchor,anchor)
+    const tip=step(origin,side,.185+.035*rng(),.035+.055*rng(),(rng()-.5)*.08)
+    const mid=origin.clone().lerp(tip,.52).add(vec(0,.018,0))
+    const stemBase=caneInfo.path[3],path=[stemBase,mid,tip],anchor=origin
+    b.stalk(path,[.0045,.0031,.00165],i%2?cane:caneLight,1,3,.22,stemBase)
     laterals.push({p:tip,a:Math.atan2(side.z,side.x),root:anchor,d:side,down:true})
     leafFan({p:mid,a:Math.atan2(side.z,side.x),root:anchor,down:true},1,0,.24+i*.012)
   }
   for(let i=0;i<2;i++){
-    const parent=canes[i*2],p=parent.path[2].clone().lerp(parent.path[3],.24)
+    const parent=canes[i*2],origin=parent.path[2].clone().lerp(parent.path[3],.24)
     const side=direction(parent.a+(i===0?1:-1)*1.26)
-    const tip=step(p,side,.13+.025*rng(),.025+.055*rng())
-    const mid=p.clone().lerp(tip,.54).add(vec(0,.018,0))
-    b.stalk([p,mid,tip],[.0038,.0027,.00135],cane,1,3,.24,p,p)
-    leafFan({p:mid,a:Math.atan2(side.z,side.x),root:p,down:true},1,0,.27)
+    const tip=step(origin,side,.13+.025*rng(),.025+.055*rng())
+    const mid=origin.clone().lerp(tip,.54).add(vec(0,.018,0))
+    const stemBase=parent.path[2]
+    b.stalk([stemBase,mid,tip],[.0038,.0027,.00135],cane,1,3,.24,stemBase)
+    leafFan({p:mid,a:Math.atan2(side.z,side.x),root:origin,down:true},1,0,.27)
   }
   for(const node of leafNodes)leafFan(node,2,2,node.birth+.024)
   for(const node of crownNodes)leafFan(node,1,1,node.birth+.015)
@@ -270,20 +287,20 @@ function blackberry(b,rng,h,variant){
   // Fine side canes are attached to a real laterals node, never floated over
   // the leaf mass. They fill the near silhouette and bring the patch's age in.
   for(let i=0;i<4;i++){
-    const parent=canes[i],p=parent.path[3].clone().lerp(parent.path[4],.42)
+    const parent=canes[i],origin=parent.path[3].clone().lerp(parent.path[4],.42)
+    const stemBase=parent.pointOnCane(.75+.25*.42)
     const side=direction(parent.a+(i%2?-.9:.9))
-    const tip=step(p,side,.16+.035*rng(),.075+.055*rng())
-    const mid=p.clone().lerp(tip,.58).add(vec(0,.02,0))
-    b.stalk([p,mid,tip],[.0035,.00245,.0011],cane,2,3,.30,p,p)
-    leafFan({p:mid,a:Math.atan2(side.z,side.x),root:p,down:true},2,0,.31+i*.014)
+    const tip=step(origin,side,.16+.035*rng(),.075+.055*rng())
+    const mid=origin.clone().lerp(tip,.58).add(vec(0,.02,0))
+    b.stalk([stemBase,mid,tip],[.0035,.00245,.0011],cane,2,3,.30,stemBase)
+    leafFan({p:mid,a:Math.atan2(side.z,side.x),root:origin,down:true},2,0,.31+i*.014)
   }
   // Thorns are restrained to the near prefix: enough to reward inspection,
   // without turning the field silhouette into a spiky noise pattern.
   for(let i=0;i<4;i++){
     const c=canes[i]
     for(let j=0;j<4;j++){
-      const t=.18+j*.19,along=t*(c.path.length-1),index=Math.floor(along)
-      const p=c.path[index].clone().lerp(c.path[Math.min(c.path.length-1,index+1)],along-index)
+      const t=.18+j*.19,p=c.pointOnCane(t)
       const side=direction(c.a+(j%2?1:-1)*.92)
       const tip=p.clone().addScaledVector(side,.026+.007*rng()).add(vec(0,.018+.009*rng(),0))
       b.thread(p,tip,.0021,c.a,thorn,2,.19+j*.12,.10,c.root,c.root)

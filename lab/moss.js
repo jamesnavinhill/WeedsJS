@@ -128,7 +128,12 @@ function resize(){
   if(views.some(el=>el.getAttribute('aria-pressed')==='true'))frameView()
   request()
 }
-function request(){if(!raf&&!document.hidden&&cover)raf=requestAnimationFrame(draw)}
+function request(){
+  if(raf||document.hidden||!cover)return
+  // A rate-limited brush stroke can still have a final frame queued.
+  if(canvas.dataset.loopRunning!=='true')canvas.dataset.loopRunning=true
+  raf=requestAnimationFrame(draw)
+}
 function animation(on){
   clearTimeout(timer);playing=on;clock=0
   $('#grow').setAttribute('aria-pressed',on)
@@ -183,7 +188,7 @@ function draw(now){
   const title=canvas.dataset.backend+' · '+lod+' · '+triangles.toLocaleString('en-US')+' triangles'
   $('#stats').textContent=title
   $('#meter').textContent=Math.round(coverage*100)+'% cover'
-  Object.assign(canvas.dataset,{site,frames:++frames,lod,triangles,draws,tufts,samples,coverage,updates,revision:cover.field.revision,loopRunning:!!playing})
+  Object.assign(canvas.dataset,{site,frames:++frames,lod,triangles,draws,tufts,samples,coverage,updates,revision:cover.field.revision,loopRunning:!!(playing||raf)})
   clearTimeout(timer)
   if(playing)timer=setTimeout(request,Math.max(1,Math.ceil(100+clock-performance.now())))
 }
@@ -447,7 +452,8 @@ document.addEventListener('visibilitychange',()=>{
   if(raf)cancelAnimationFrame(raf)
   clearTimeout(timer)
   raf=stamp=clock=0
-  request()
+  if(document.hidden)canvas.dataset.loopRunning=false
+  else request()
 })
 async function start(){
   try{

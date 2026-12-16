@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {OrthographicCamera,Vector3} from 'three'
+import {contactSlots} from '../src/contacts.js'
+import {contactUniforms} from '../src/contact-node.js'
+import {Matrix4,OrthographicCamera,Vector3} from 'three'
 import {createPlantContacts,createObstacleMask,createCrop,createGrass,createBiome,random} from 'weedsjs'
 import {createObstacleMask as cpuMask} from 'weedsjs/geometry'
 
@@ -91,6 +93,75 @@ test('a rounded foot is tangent to the supplied terrain normal in world metres',
   }
   assert.throws(()=>createPlantContacts({capacity:2}).advance(.03,[body(undefined)]))
   assert.throws(()=>createGrass({contacts:{}}),/createPlantContacts/)
+})
+
+test('contact up follows the body on a sphere and can be sampled without aliasing',()=>{
+  const c=createPlantContacts(),r=.28
+  const down={x:0,y:-900,z:0,radius:r,height:1.7,up:[0,-1,0],normal:[0,-1,0]}
+  const out=c.advance(1/60,[down]).sample(0)
+  assert.deepEqual(out.up,[0,-1,0])
+  close(out.y,-900)
+  close(out.y+r*out.up[1],-900.28)
+  const slot=contactSlots(c)[0]
+  close(slot.base.y,-900.28)
+  const axis=out.up
+  axis[1]=27
+  down.up[1]=11
+  assert.equal(c.sample(0,out).up,axis)
+  assert.deepEqual(out.up,[0,-1,0])
+  c.advance(0,[{x:2,y:3,z:-4,radius:r}])
+  assert.deepEqual(c.sample(0,out).up,[0,1,0])
+  close(slot.base.y,3+r)
+  const up=new Vector3()
+  c.advance(0,[{x:3,y:7,z:-4,radius:r,up:[5,0,0]}])
+  assert.equal(c.sample(0,{up}).up,up)
+  assert.deepEqual(up.toArray(),[1,0,0])
+  close(slot.base.x,3+r)
+})
+
+test('a rotated slope supports a tangent foot and invalid axes leave the frame untouched',()=>{
+  const c=createPlantContacts(),up=new Vector3(3,-2,7).normalize()
+  const n=up.clone().add(new Vector3(.3,.4,-.23)).normalize()
+  const foot=new Vector3(2,-300,125),radius=.26
+  const actor={...foot,up:up.clone().multiplyScalar(5),normal:n.clone().multiplyScalar(4),radius}
+  const before=c.advance(.03,[actor]).sample(0)
+  const center=new Vector3().copy(before).addScaledVector(new Vector3().fromArray(before.up),radius)
+  close(center.clone().sub(foot).dot(n),radius)
+  close(center.distanceTo(foot),radius/n.dot(up))
+  for(const bad of [{up:[]},{up:[0,0,0]},{up:[Infinity,1,0]},{up:{x:1,y:NaN,z:0}},
+    {normal:[0,0,0]},{up:[1,0,0],normal:[0,1,0]},{normal:up.clone().negate()}]){
+    assert.throws(()=>c.advance(.03,[{...actor,...bad}]))
+    assert.deepEqual(c.sample(0),before)
+  }
+})
+
+test('independent axes and projected contact bounds follow moving IDs through a rotated field',()=>{
+  const c=createPlantContacts({capacity:2})
+  const a={...body('east',2),up:[1,0,0],normal:[1,.3,0]}
+  const b={...body('south',-4),y:-9,up:[0,-1,0]}
+  c.advance(0,[a,b])
+  const prior=[c.sample(0),c.sample(1)]
+  const transform=new Matrix4().makeRotationZ(.81).scale(new Vector3(2,.84,.59))
+  const u=contactUniforms(c,transform.clone().invert())
+  c.advance(.02,[{...b,x:-3.82,y:-9.03},{...a,x:2.08,z:.14}])
+  u.update(transform)
+  for(const [i,old] of prior.entries()){
+    const s=c.sample(i)
+    assert.equal(s.id,old.id)
+    assert.deepEqual(s.up,old.up)
+    close(s.fromX,old.x);close(s.fromY,old.y);close(s.fromZ,old.z)
+    const axis=new Vector3().fromArray(s.up)
+    const along=k=>axis.dot(new Vector3().setFromMatrixColumn(transform,k))
+    const {up,projection}=u.actors[i]
+    close(up.value.distanceTo(axis),0)
+    close(projection.value.x,along(1))
+    close(projection.value.y,Math.hypot(along(0),along(2)))
+    close(projection.value.z,new Vector3().copy(s).sub(old).dot(axis))
+  }
+  c.advance(.02,[{...a,up:[0,0,1],normal:[0,0,1],teleport:true}])
+  u.update(transform)
+  close(u.actors[0].projection.value.z,0)
+  assert.equal(u.actors[1].base.value.w,0)
 })
 
 test('obstacle bins match a full search on both sides of cell edges and for oversized discs',()=>{

@@ -5,23 +5,30 @@ import {contactSlots} from './contacts.js'
 // Keep the controller in world metres. The field already computes this inverse
 // for the camera, so all of its draws can share it, including the shadow pass.
 export function contactUniforms(controller,inverse){
-  const actors=contactSlots(controller).map(({base,path,shape})=>({
-    base:uniform(base),path:uniform(path),shape:uniform(shape)
+  const actors=contactSlots(controller).map(({base,path,shape,up})=>({
+    base:uniform(base),path:uniform(path),shape:uniform(shape),up:uniform(up),
+    projection:uniform(new Vector3(1,0,0))
   }))
-  // Maximum scale, world Y along local up, and the vertical projection of
-  // a unit circle in local XZ. A translated or rotated field reuses the data.
-  const frame=uniform(new Vector3(1,1,0))
+  // Project the local height, radial disk and world trail onto each
+  // actor axis once per field update, independent of the vertex count.
+  const scale=uniform(1)
   function update(world){
     const m=world.elements
-    frame.value.set(world.getMaxScaleOnAxis(),m[5],Math.hypot(m[1],m[9]))
+    scale.value=world.getMaxScaleOnAxis()
+    for(const actor of actors){
+      if(!actor.base.value.w)continue
+      const {x,y,z}=actor.up.value,p=actor.path.value
+      const dx=x*m[0]+y*m[1]+z*m[2],dy=x*m[4]+y*m[5]+z*m[6],dz=x*m[8]+y*m[9]+z*m[10]
+      actor.projection.value.set(dy,Math.hypot(dx,dz),x*p.x+y*p.y+z*p.z)
+    }
   }
-  return {actors,inverse:uniform(inverse),frame,update}
+  return {actors,inverse:uniform(inverse),scale,update}
 }
 
 // The trail guides the bend. Its nearest point is measured along the
 // ground so a jump doesn't change the horizontal direction of travel.
 // A wider envelope gives tall shoots more time to fold.
-function sweepPlane(d,path,ground,radius,span){
+function sweepPlane(d,path,ground,radius,span,up){
   const trail=path.xyz.sub(ground.mul(dot(path.xyz,ground)))
   const back=clamp(dot(d,trail).negate().div(max(.000001,dot(trail,trail))),0,1)
   const across=d.sub(ground.mul(dot(d,ground))).add(trail.mul(back))
@@ -29,16 +36,17 @@ function sweepPlane(d,path,ground,radius,span){
   const envelope=r.add(min(.50,span.mul(.19)))
   const tilt=min(0,dot(across,across).sub(envelope.mul(envelope)))
   const tangent=across.mul(envelope.mul(2)).add(ground.mul(tilt))
-  const axis=normalize(vec3(tangent.x,min(0,tangent.y),tangent.z))
+  const lateral=tangent.sub(up.mul(max(0,dot(tangent,up))))
+  const axis=normalize(dot(lateral,lateral).greaterThan(1e-14).select(lateral,up.negate()))
   const slack=max(0,dot(d,axis).add(min(0,dot(path.xyz,axis))).sub(r))
   return vec4(axis,slack)
 }
 
 // The current capsule has its own supporting plane. All three vertices of a
 // triangle share one root, so their half-space also protects its interior.
-function bodyPlane(d,r,stem){
-  const away=vec3(d.x,d.y.sub(clamp(d.y,0,stem)),d.z)
-  const n=normalize(dot(away,away).greaterThan(1e-10).select(away,vec3(0,-1,0)))
+function bodyPlane(d,r,stem,up,axial){
+  const away=d.sub(up.mul(clamp(axial,0,stem)))
+  const n=normalize(dot(away,away).greaterThan(1e-10).select(away,up.negate()))
   return vec4(n,max(0,dot(away,n).sub(r)))
 }
 
@@ -72,39 +80,40 @@ function resolvePlanes(offset,planes,ground,floor){
 // Size is the local envelope radius for grass, or an instance scale for
 // crops. Reuse the culling cylinder to reject jumps over low vegetation.
 export function contactPose(contacts,pose,root,slope,size,bounds){
-  const {actors,inverse,frame}=contacts
+  const {actors,inverse,scale}=contacts
   const reach=bounds?size.mul(bounds.reach):size
-  const span=reach.mul(frame.x)
-  let above=span,below=span
-  if(bounds){
-    const rim=frame.z.mul(bounds.radius)
-    const top=frame.y.mul(bounds.top),base=frame.y.mul(bounds.bottom)
-    above=max(top,base).add(rim).mul(size)
-    below=rim.sub(min(top,base)).mul(size)
-  }
+  const span=reach.mul(scale)
   return Fn(()=>{
     const point=pose.toVar()
     const anchor=modelWorldMatrix.mul(vec4(root.xyz,1)).xyz
     const toLocal=mat3(inverse)
-    const up=slope?vec3(slope.x.negate(),1,slope.y.negate()):vec3(0,1,0)
-    const ground=normalize(up.mul(toLocal))
+    const normal=slope?vec3(slope.x.negate(),1,slope.y.negate()):vec3(0,1,0)
+    const ground=normalize(normal.mul(toLocal))
     const original=mat3(modelWorldMatrix).mul(point.sub(root.xyz)).toVar()
     const offset=original.toVar()
     const rise=dot(original,ground),floor=min(0,rise)
     const pad=clamp(rise.mul(.17),0,.042)
     const touched=float(0).toVar()
     const planes=[]
-    for(const {base,path,shape} of actors){
+    for(const {base,path,shape,up,projection} of actors){
       const d=anchor.sub(base.xyz)
+      const axial=dot(d,up),lateral=d.sub(up.mul(axial))
+      let above=span,below=span
+      if(bounds){
+        const rim=projection.y.mul(bounds.radius)
+        const top=projection.x.mul(bounds.top),baseHeight=projection.x.mul(bounds.bottom)
+        above=max(top,baseHeight).add(rim).mul(size)
+        below=rim.sub(min(top,baseHeight)).mul(size)
+      }
       const margin=base.w.add(.055)
       const bound=span.add(margin).add(shape.y)
       const plane=vec4(0,0,0,1).toVar()
       planes.push(plane)
-      If(base.w.greaterThan(0).and(dot(d.xz,d.xz).lessThan(bound.mul(bound)))
-        .and(d.y.add(max(0,path.y)).greaterThan(above.add(margin).negate()))
-        .and(d.y.add(min(0,path.y)).lessThan(shape.x.add(below).add(margin))),()=>{
-        const p=sweepPlane(d,path,ground,base.w,span).toVar()
-        plane.assign(bodyPlane(d,base.w,shape.x))
+      If(base.w.greaterThan(0).and(dot(lateral,lateral).lessThan(bound.mul(bound)))
+        .and(axial.add(max(0,projection.z)).greaterThan(above.add(margin).negate()))
+        .and(axial.add(min(0,projection.z)).lessThan(shape.x.add(below).add(margin))),()=>{
+        const p=sweepPlane(d,path,ground,base.w,span,up).toVar()
+        plane.assign(bodyPlane(d,base.w,shape.x,up,axial))
         const tilt=max(0,dot(p.xyz,ground).negate())
         // Fold the lateral span gradually before the foot reaches the
         // root. A sideways parting survives the passage of the trailing end.

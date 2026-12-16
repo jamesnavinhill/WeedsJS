@@ -135,7 +135,9 @@ export function plantBuilder(species){
   }
   // Ring frames are transported along the stem. Reuse the last valid
   // transverse direction so a bent ear cannot rotate at an axis crossing.
-  function stalk(path,radii,mat,level=0,sides=3,birth=-.2,base=path[0],anchor=base){
+  function stalk(path,radii,mat,level=0,sides=3,birth=-.2,base=path[0],anchor=base,options={}){
+    const indexLevel=options.indexLevel??level
+    const band=options.coarse?(coarse??=[]):indices[indexLevel]
     const x=vec(1,0,0),y=vec()
     for(let j=0;j<path.length;j++){
       const p=path[j],lo=Math.max(0,j-1),hi=Math.min(j+1,path.length-1)
@@ -143,7 +145,7 @@ export function plantBuilder(species){
       if(Math.abs(x.dot(dir))>.98)x.set(0,0,1)
       x.addScaledVector(dir,-x.dot(dir)).normalize()
       y.crossVectors(dir,x)
-      const t=j/(path.length-1)
+      const t=options.stationT?.[j]??j/(path.length-1)
       const rim=positions.length/3
       for(let i=0;i<sides;i++){
         const a=i*turn/sides
@@ -155,7 +157,7 @@ export function plantBuilder(species){
         point(v,n.normalize(),mat,t,0,.79+.21*t,axial&&!level&&mat.kind<10&&birth<=-.19?p:base,level,birth,anchor)
         if(j){
           const k=rim+i,l=rim+(i+1)%sides
-          indices[level].push(k-sides,l-sides,k,k,l-sides,l)
+          band.push(k-sides,l-sides,k,k,l-sides,l)
         }
       }
     }

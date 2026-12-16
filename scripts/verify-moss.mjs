@@ -75,6 +75,7 @@ try{
   const slider=(id,value)=>page.locator('#'+id).evaluate((el,n)=>{
     el.value=n
     for(const type of ['input','change'])el.dispatchEvent(new Event(type,{bubbles:true}))
+    return document.querySelector('canvas').dataset.loopRunning
   },String(value))
   async function stroke(){
     const b=await canvas.boundingBox(),x=b.x+.5*b.width,y=b.y+.5*b.height
@@ -110,7 +111,11 @@ try{
   assert.ok(+start.tufts>100&&+start.tufts<=4240&&+start.draws<=7)
   await page.waitForTimeout(180)
   assert.equal((await data()).frames,start.frames)
-  const center=()=>page.screenshot({clip:{x:441,y:243,width:360,height:260}})
+  const center=async()=>{
+    // A submitted WebGL frame can still be waiting for presentation.
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+    return page.screenshot({clip:{x:441,y:243,width:360,height:260}})
+  }
   const originalImage=await center()
   const detail=await click('[data-view="detail"]')
   assert.equal(detail.updates,start.updates)
@@ -148,7 +153,9 @@ try{
   const removed=await stroke()
   assert.ok(+removed.coverage<+worn.coverage)
   await change(()=>page.keyboard.press('Control+z'))
-  await change(()=>slider('wetness',92))
+  await change(async()=>{
+    assert.equal(await slider('wetness',92),'true','A queued edit should mark the view busy immediately')
+  })
   await change(()=>slider('shade',73))
   await page.click('#grow')
   await page.waitForFunction(n=>+document.querySelector('canvas').dataset.coverage>n+.0001,+paint.coverage)
@@ -157,7 +164,7 @@ try{
   assert.equal((await data()).frames,stopped.frames)
   await replay(false)
   const reset=await click('#reset')
-  assert.equal(reset.coverage,start.coverage)
+  for(const key of ['coverage','tufts','triangles','lod'])assert.equal(reset[key],start[key],key+' after reset')
   assert.ok(originalImage.equals(await center()),'reset should restore the original image')
   assert.equal(await page.inputValue('#radius'),'14')
   for(const site of ['root','wall']){

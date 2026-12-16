@@ -9,7 +9,7 @@ import {
   dot, normalize, abs, length, max, min, fract, fwidth, positionGeometry, transformNormalToView
 } from 'three/tsl'
 import {
-  random,cellSeed,finite,positive,fieldState,gustNode,centroid,pigment,maps,LeafMaterial
+  random,cellSeed,tileKeyFor,finite,positive,fieldState,gustNode,centroid,pigment,maps,LeafMaterial
 } from './foliage.js'
 export {random,createGrassWind} from './foliage.js'
 import {ribbons,grassProfiles} from './blades.js'
@@ -377,6 +377,7 @@ export function createGrass(options={}){
   const sample=(x,z)=>finite(heightAt(x,z),'heightAt result')
   const stride=profile.shelter?17:16
   const active=new Map()
+  const tileKey=tileKeyFor(count)
   const wide=Math.min(extent,distance)>15
   const capacities=[Math.ceil(candidates/12),Math.ceil(candidates/3),candidates]
   if(wide)capacities.unshift(Math.ceil(candidates/48))
@@ -471,7 +472,7 @@ export function createGrass(options={}){
     if(!page.used)page.g.boundingBox.makeEmpty()
     page.g.boundingBox.union(slot.g.boundingBox)
     const a=slot.buffer.array,b=page.buffer.array,off=page.used*stride
-    for(let i=0;i<count*stride;i++)b[off+i]=a[i]
+    b.set(count===slot.buffer.count?a:a.subarray(0,count*stride),off)
     page.used+=count
   }
   function finishPages(){
@@ -498,7 +499,7 @@ export function createGrass(options={}){
     const limit=Math.ceil(radius)
     for(let x=Math.max(-count,ax-limit);x<=Math.min(count-1,ax+limit);x++){
       for(let z=Math.max(-count,az-limit);z<=Math.min(count-1,az+limit);z++){
-        const key=x+':'+z
+        const key=tileKey(x,z)
         if(Math.hypot(x-ax,z-az)>radius||active.has(key))continue
         const rng=random(cellSeed(seed,x,z))
         active.set(key,{x,z,cx:(x+.5)*size,cz:(z+.5)*size,rng,
@@ -570,7 +571,8 @@ export function createGrass(options={}){
       const vigor=.24*Math.sin(px*1.19+pz*.81)+.17*Math.cos(px*2.3-pz*.61)
       const h=factor*Math.max(.31,(lawn?1:.92)+profile.heightVariation*((scale-.5)*(lawn?.55:.87)+vigor+densityBias*.93))
       const shade=Math.sin(px*1.4+Math.sin(pz*1.6))+Math.cos(pz*1.35-px*.67)
-      const exposure=Math.min(1,Math.max(0,(shade+.88+.21*Math.sin(angle))*.65))
+      const angleSin=Math.sin(angle),angleCos=Math.cos(angle)
+      const exposure=Math.min(1,Math.max(0,(shade+.88+.21*angleSin)*.65))
       const openness=.21+.79*exposure*exposure*(3-2*exposure)
       const maxBlade=(lawn?.955:.825)+profile.heightVariation*.5
       // Group seed heads by maturity without changing any leaf traits when
@@ -588,9 +590,13 @@ export function createGrass(options={}){
       const rank=fullRange+Math.sqrt((candidates/(i+.5)-1)/falloff)
       const end=Math.min(distance,rank+(.42/.58)*Math.max(0,rank-startFar))
       const start=stride*tile.accepted++
-      buffer.array.set([a,y,b,h,Math.sin(angle),Math.cos(angle),pigment,head?-variant:variant,
-        openness,end,cx,cz,sx,sz,tiltX,tiltZ],start)
-      if(profile.shelter)buffer.array[start+16]=T.MathUtils.clamp(finite(windExposureAt(a,b),'windExposureAt result'),0,1)
+      const data=buffer.array
+      data[start]=a;data[start+1]=y;data[start+2]=b;data[start+3]=h
+      data[start+4]=angleSin;data[start+5]=angleCos;data[start+6]=pigment
+      data[start+7]=head?-variant:variant;data[start+8]=openness;data[start+9]=end
+      data[start+10]=cx;data[start+11]=cz;data[start+12]=sx;data[start+13]=sz
+      data[start+14]=tiltX;data[start+15]=tiltZ
+      if(profile.shelter)data[start+16]=T.MathUtils.clamp(finite(windExposureAt(a,b),'windExposureAt result'),0,1)
     }
     if(tile.accepted===first)return
     buffer.addUpdateRange(first*stride,(tile.accepted-first)*stride)

@@ -187,7 +187,7 @@ Open any scene below. Drag to look around, walk with **WASD** and use **Tune** t
 
 - **41 field profiles** · Explore cereals, pulses, roots, oilseeds, dye plants, cover crops and stubble. In the [maize close-up](https://maxliebscher.github.io/WeedsJS/?view=cob&maturity=65&tune=surface), raise **Maturity** to open the husk.
 - **3 vine forms** · Compare a [single arch](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=arch&growth=24&light=noon), an [in-row double arch](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=y&growth=24&light=noon) and a [transverse lyre](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=lyre&growth=24&light=noon). Alternate tilled and grassy alleys between rows.
-- **39 biomes and a flower strip** · Follow a moisture gradient from [meadow to reeds](https://maxliebscher.github.io/WeedsJS/?biome=floodplain&light=noon), cut [wheel tracks](https://maxliebscher.github.io/WeedsJS/?biome=tracks&wide) through grass or mix [hollyhocks and sage](https://maxliebscher.github.io/WeedsJS/?biome=garden&layout=edge&view=far) along a garden edge.
+- **39 biomes and a flower strip** · Follow a moisture gradient from [meadow to reeds](https://maxliebscher.github.io/WeedsJS/?biome=floodplain&light=noon), cut [wheel tracks](https://maxliebscher.github.io/WeedsJS/?biome=tracks&wide) through grass or mix [hollyhocks and sage](https://maxliebscher.github.io/WeedsJS/?biome=garden&layout=edge&view=far) along a garden edge. Switch a [blackberry to winter](https://maxliebscher.github.io/WeedsJS/plants.html?species=bramble&seed=722&season=winter&maturity=100&lod=near) to see how its bare canes curve at different detail levels.
 
 ## Grass in motion
 
@@ -203,7 +203,7 @@ Earlier loops · [Fields and vineyards](https://raw.githubusercontent.com/maxlie
 
 In the [contact lab](https://maxliebscher.github.io/WeedsJS/contact.html), pause and drag a walker through maize. Switch on **X-ray** to see where leaves enter the body. Try [two walkers on a slope](https://maxliebscher.github.io/WeedsJS/contact.html?motion=slope) or [a close pair of tobacco plants](https://maxliebscher.github.io/WeedsJS/contact.html?motion=leaves&plant=tobacco).
 
-The [contact API](docs/API.md#plant-contact) supports up to four nearby bodies, static obstacles and optional leaf spacing for close shots. Each feature is opt-in.
+The [contact API](docs/API.md#plant-contact) supports up to four nearby bodies, static obstacles and optional leaf spacing for close shots. Each feature is opt-in. On spherical terrain, give each walker its own [world-space `up` axis](docs/API.md#moving-bodies).
 
 ## Quick start
 

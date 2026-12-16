@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,OrthographicCamera,PerspectiveCamera,Vector3} from 'three/webgpu'
 import {createCrop,cropProfiles,createGrass,createGrassWind,createWildflowers,createMarginProfile} from 'weedsjs'
-import {fieldState} from '../src/foliage.js'
+import {fieldState,tileKeyFor} from '../src/foliage.js'
 import {plantShape} from '../src/plants.js'
 
 const species=Object.keys(cropProfiles)
@@ -366,6 +366,45 @@ test('wide stands stream the same survivors as a fresh view at every distance ba
     fresh.dispose()
   }
   moving.dispose()
+})
+
+test('tile keys stay distinct at both ends of a bounded field',()=>{
+  for(const limit of [2,47453132,47453133,1e9]){
+    const key=tileKeyFor(limit),edge=[-limit,-limit+1,limit-2,limit-1]
+    const ids=edge.flatMap(x=>edge.map(z=>key(x,z)))
+    assert.equal(new Set(ids).size,16)
+    if(limit<47453133)assert.ok(ids.every(Number.isSafeInteger))
+  }
+})
+
+test('large fixed batches match per-root culling on slopes and after a harvest',()=>{
+  const roots=Array.from({length:48},(_,i)=>({
+    x:-3.71+(i%8)*1.06,z:-2.65+Math.floor(i/8)*1.06,variant:0,scale:.72+(i%5)*.07
+  }))
+  const make=roots=>createCrop({species:'potato',roots,distance:36,heightAt:(x,z)=>.14*x-.07*z})
+  const field=make(roots),parts=[make(roots.slice(0,24)),make(roots.slice(24))]
+  const side=new PerspectiveCamera(35,1.3,.12,8),top=overhead(1.3)
+  for(const c of [side,top])for(const x of [-3.1,.29,3.8]){
+    c.position.x=x
+    if(c===side){c.position.set(x,1.6,4.3);c.lookAt(x-.12,.62,.48)}
+    field.update(c,0)
+    for(const part of parts)part.update(c,0)
+    const expected=parts.flatMap(snapshot).sort((a,b)=>a[0]-b[0]||a[2]-b[2])
+    assert.ok(expected.length>0&&expected.length<roots.length)
+    assert.deepEqual(snapshot(field),expected)
+  }
+  for(const part of parts)part.dispose()
+  const camera=overhead(9)
+  field.update(camera,0)
+  const before=snapshot(field),removed=Math.fround(roots[20].x),row=Math.fround(roots[20].z)
+  assert.equal(before.length,roots.length)
+  field.setFruitAt(20,0)
+  field.update(camera,0)
+  assert.deepEqual(snapshot(field),before.filter(([x,,z])=>x!==removed||z!==row))
+  field.setFruitAt(20,1)
+  field.update(camera,0)
+  assert.deepEqual(snapshot(field),before)
+  field.dispose()
 })
 
 test('lattice guards survive full jitter and queries ignore hidden roots and view changes',()=>{

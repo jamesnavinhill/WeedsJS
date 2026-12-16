@@ -124,7 +124,7 @@ const pos = attributes.position
 console.log(pos.getX(visibleIndices[0]))
 ```
 
-This is the low-level, unposed template used by the procedural systems. Select the draw range using **index** offsets `start` and `count`. Some near meshes skip a coarse hull stored at the front of the buffer. With a Three.js `BufferGeometry`, call `geometry.setDrawRange(start, count)` to draw one surface. `getPlantData` already extracts the requested range.
+This is the low-level, unposed template used by the procedural systems. Select the draw range using **index** offsets `start` and `count`. Some near meshes skip a coarse hull stored at the front of the buffer. For example, `bramble` replaces the five-point canes at `near` and `macro` with a smoother curve through the same five points. With a Three.js `BufferGeometry`, call `geometry.setDrawRange(start, count)` to draw one surface. `getPlantData` already extracts the requested range.
 
 Attributes can be interleaved, so respect `data.stride`, `offset` and `itemSize`, or use the standard attribute getters. Crop and wild plants use `tint` (fresh linear RGB and transmission), `ripeTint`, `organ` (part, longitudinal fraction, lateral coordinate, emergence), `hinge` (attachment and tier) and optional `anchor`. Maize and sunflowers include `curl` and `curlNormal` morph offsets. In a vineyard template, `spur` stores the shoot origin and part, `hinge` the local attachment and birth, and `organ` the detail UVs, tone and exposure. Grass uses parametric ribbon positions and a `shape` direction, blade number and role. Use `getPlantData` for conventional XYZ geometry.
 
@@ -1125,7 +1125,7 @@ In the [contact lab](https://maxliebscher.github.io/WeedsJS/contact.html), pause
 
 ### Moving bodies
 
-`createPlantContacts` shares up to four nearby upright capsules across grass, crops, wild plants, mixed fields and biomes. Set the capacity to the number you actually need. Omit `contacts` to leave the entire capsule calculation out of the shader.
+`createPlantContacts` shares up to four nearby capsules across grass, crops, wild plants, mixed fields and biomes. Set the capacity to the number you actually need. Omit `contacts` to leave the entire capsule calculation out of the shader.
 
 ```js
 import { createGrass, createCrop, createPlantContacts } from 'weedsjs'
@@ -1149,7 +1149,19 @@ function step(dt, seconds) {
 }
 ```
 
-All actor positions and dimensions use world meters. Supply the lowest point of the body at `x, y, z`. The default radius is 0.3 m. Height defaults to 1.7 m including both rounded ends. A height of twice the radius makes a sphere. On slopes, if `y` is the terrain height under the body axis, also pass its upward world `normal` as a vector or array. This lifts the foot to touch the plane. Omit the normal if your character controller already placed the foot. Give the plants [`surfaceAt`](#terrain-and-fixed-roots) with the terrain's **local** heights and normals.
+Actor positions and dimensions use world meters. Height includes both rounded ends and defaults to 1.7 m. The default radius is 0.3 m. A height of twice the radius makes a sphere.
+
+Each actor can set its own world-space `up` axis, defaulting to `[0, 1, 0]`. Supply a nonzero XYZ array or vector. The controller normalizes it. For a character controller that already places the foot, pass the lowest point along this axis at `x, y, z`. To place the rounded foot on a slope, pass the terrain point under the body axis and its world-space `normal`. The normal must face the same hemisphere as `up`. For unit vectors the lower cap center lies at `foot + up * radius / dot(normal, up)`. Plant [`surfaceAt`](#terrain-and-fixed-roots) callbacks still use **local** heights and normals.
+
+```js
+// A walker at the south pole of a planet with a 900 m radius.
+contacts.advance(1 / 60, [{
+  id: 'walker', x: 0, y: -900, z: 0, radius: 0.28, height: 1.7,
+  up: [0, -1, 0], normal: [0, -1, 0]
+}])
+const foot = contacts.sample(0)
+const centerY = foot.y + foot.up[1] * foot.radius  // -900.28
+```
 
 | Setting | Default | Meaning |
 | --- | ---: | --- |
@@ -1158,7 +1170,7 @@ All actor positions and dimensions use world meters. Supply the lowest point of 
 | `maxTrail` | 1.05 | Limit in meters. A longer single step is retained. Zero disables sweeping. |
 | `teleportDistance` | 1.65 | Reset the trail on a larger step. |
 
-Pass a unique string or integer `id` per actor when capacity exceeds one. Enumeration order may change. Removing an actor removes its trail. Use `teleport: true` for one step after a warp. A gap above 0.16 s also resets motion. Use `advance(0, actors)` with unchanged positions to freeze the trail, or `clear()` to remove all actors. `count` and `sample(index, out)` expose the current body in ID order, including its trailing foot at `fromX, fromY, fromZ`.
+Pass a unique string or integer `id` per actor when capacity exceeds one. Enumeration order may change. Removing an actor removes its trail. Use `teleport: true` for one step after a warp. A gap above 0.16 s also resets motion. Use `advance(0, actors)` with unchanged positions to freeze the trail, or `clear()` to remove all actors. `count` and `sample(index, out)` expose the current body in ID order, including its trailing foot at `fromX, fromY, fromZ`. A sample reports the corrected foot and a copy of the current unit `up` axis as an XYZ array. Pass the same `out` object each time to reuse the array, or provide a `THREE.Vector3` in `out.up`. The trail follows the lower cap centers and uses the current axis at both ends.
 
 The vertex shader applies a common supporting plane to the vertices of each rooted plant after wind. Overlapping bodies can compress a stem toward its root. The trail is a straight segment. A supporting plane can bend leaves above a small body as well. Rigid supports, tied crops, windrows, floating plants and underground cutaways keep their existing behavior. The host still owns movement, blocking collisions and terrain. Baked geometry and CPU raycasts do not see these deformations.
 
@@ -1238,7 +1250,7 @@ Use `windExposureAt(x, z)` to sample a static shelter map during placement. For 
 
 A vineyard uses two instanced batches for supports and up to nine for the three stock shapes at three distances. The closest tier carries individual berries, leaf serrations and detailed pruning cuts. Farther away, the cluster silhouette replaces individual berries. A full biome updates several layers, each with its own detail tiers. For large areas, apply density masks and use the smallest combination of layers that supplies the silhouettes you need. The lab's comparison renders multiple independent views.
 
-Crops use a moving window of 2.5 m tiles with stable signed row and stalk identities. A regular instance uses 12 floats. A field with a cultivation pattern adds four floats for a bend vector and local maturity. The CPU samples this pattern when planting a tile. When the view changes, the CPU culls tiles, tests conservative bounds for individual plants and gathers survivors into reusable GPU buffers by shape and detail level. With a fixed camera and height, wind and surface controls only change uniforms. The first update and large teleports can synchronously populate many rows. Reduce distance, density or quality for constrained devices. Distance is a horizontal radius. Altitude above the stand also reduces the fine detail tier. Beyond 22 m, progressively fewer broad silhouettes fill the far field. A closer tile appends newly eligible ranks without resampling the retained prefix. A fourth, very close detail tier is reserved for maize kernels and blackberry drupelets. Call `update` for the camera before each view you render.
+Crops use a moving window of 2.5 m tiles with stable signed row and stalk identities. A regular instance uses 12 floats. A field with a cultivation pattern adds four floats for a bend vector and local maturity. The CPU samples this pattern when planting a tile. When the view changes, the CPU culls tiles and gathers visible plants into reusable GPU buffers by shape and detail level. On dense tiles, each plant only needs tests against frustum planes that could still clip it. With a fixed camera and height, wind and surface controls only change uniforms. The first update and large teleports can synchronously populate many rows. Reduce distance, density or quality for constrained devices. Distance is a horizontal radius. Altitude above the stand also reduces the fine detail tier. Beyond 22 m, progressively fewer broad silhouettes fill the far field. A closer tile appends newly eligible ranks without resampling the retained prefix. A fourth, very close detail tier is reserved for maize kernels and blackberry drupelets. Call `update` for the camera before each view you render.
 
 The **Clumps on / off** button compares the same underlying scatter and seed. A progressive best-candidate pattern is shifted, reflected and jittered per tile. At placement time, two continuous fields gather roots around curved growth centers. Each center can occupy its full cell and has its own bearing, length, width, bend and strength. Nearby tufts share part of its lean. A broad patch reduces the fine pull near its core so that intersecting clumps do not concentrate the same roots twice. Both scales taper smoothly at the outer plot boundary.
 

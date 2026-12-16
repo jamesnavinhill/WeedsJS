@@ -9,6 +9,14 @@ import {contactUniforms} from './contact-node.js'
 import {seasonName,seasonalDrying} from './seasons.js'
 export {random,cellSeed,finite,positive,unit} from './seed.js'
 
+// Integer IDs for the bounded square [-limit, limit). Fall back to
+// coordinate pairs when a product could round two tiles to the same ID.
+export function tileKeyFor(limit){
+  const width=limit*2
+  if(!Number.isSafeInteger(limit)||!Number.isSafeInteger(width*width))return (x,z)=>x+':'+z
+  return (x,z)=>(x+limit)*width+(z+limit)
+}
+
 // Optional shared weather state for a changing wind. Offsets integrate the
 // smoothed vector, so turning a gust does not rotate a world-sized wave or
 // restart it at the origin. Advance this object once per host frame.
