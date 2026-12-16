@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {namedProfiles} from './taxonomy.js'
 import {random} from './seed.js'
 import {sunflower,sunflowerProfile} from './sunflower.js'
 import {tallGrassShape} from './stems.js'
@@ -35,7 +36,7 @@ import {springWetlandShape} from './spring-wetland.js'
 
 // Plant dimensions are artistic defaults in local meters. Spacing refers to
 // planted stalks or rosettes, independent of the model's leaf and grain count.
-export const cropProfiles=Object.freeze({
+export const cropProfiles=namedProfiles({
   maize:Object.freeze({height:2.28,rowSpacing:.74,spacing:.225,flex:.24,detail:4.7,mid:10.4,
     earth:0x493622,green:0x42642d,gold:0x9b7a39}),
   wheat:Object.freeze({cereal:true,height:.98,rowSpacing:.16,spacing:.063,flex:.42,detail:2.85,mid:6.7,
@@ -63,7 +64,7 @@ export const cropProfiles=Object.freeze({
 
 // Rooted groups use the same material, streaming pages and layout masks as
 // the field crops. Low-density canes retain more of their silhouette at range.
-export const understoryProfiles=Object.freeze({
+export const understoryProfiles=namedProfiles({
   bramble:Object.freeze({height:1.18,rowSpacing:.69,spacing:.64,flex:.115,detail:3.3,mid:8.45,
     spread:.19,retention:.90,floor:.75,thin:.034,earth:0x493621,green:0x40662e,gold:0x946735}),
   nettle:Object.freeze({height:1.04,rowSpacing:.305,spacing:.28,flex:.26,detail:2.55,mid:6.42,

@@ -83,7 +83,9 @@ for(const [title,name] of catalogs){
   g.label=title
   const members=Array.isArray(name)?name.map(key=>plantCatalog[key]):Object.values(plantCatalog).filter(item=>item.group===name)
   for(const item of members){
-    g.append(new Option(item.label,item.species));list.push(item.species)
+    const option=new Option(item.label,item.species)
+    option.title=item.scientificName
+    g.append(option);list.push(item.species)
   }
   $('#catalog').append(g)
 }
@@ -236,7 +238,10 @@ function prepare(reset=true){
     const measure=world.height<1?Math.round(world.height*1000)/10+' cm':world.height.toFixed(2)+' m'
     label('#metrics',measure+' · '+formatter.format(world.triangles)+' triangles · '+(world.bytes/1024).toFixed(1)+' KiB')
     label('#kicker','Specimen '+String(list.indexOf(species)+1).padStart(2,'0')+' / '+list.length)
-    label('#title',plantCatalog[species].label)
+    const {label:title,scientificName,nameScope}=plantCatalog[species]
+    label('#title',title)
+    label('#scientific',scientificName)
+    label('#nameScope',({genus:'Genus',family:'Family',reference:'Reference'})[nameScope]??'')
     $('#catalog').value=species
     $('#lod').replaceChildren()
     const tiers=[...plantCatalog[species].lods].reverse()
@@ -259,6 +264,7 @@ function prepare(reset=true){
       const a=document.createElement('a')
       a.href='?site='+site+'&species='+id+(seed?'&seed='+seed:'')
       a.textContent=plantCatalog[id].label
+      a.title=plantCatalog[id].scientificName
       a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();showPlant(id,true)}
       $('#links').append(a)
     }

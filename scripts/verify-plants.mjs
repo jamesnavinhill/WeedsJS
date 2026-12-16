@@ -243,6 +243,7 @@ try{
     await p.selectOption('#catalog',key)
     const d=await idle()
     assert.equal(d.species,key)
+    assert.equal(await p.locator('#scientific').innerText(),info.scientificName)
     assert.ok(+d.triangles>10)
     assert.equal(await p.locator('#lod button').count(),info.lods.length+Number(info.stand))
   }

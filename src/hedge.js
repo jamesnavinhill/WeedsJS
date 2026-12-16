@@ -1,3 +1,4 @@
+import {identifyPlant} from './taxonomy.js'
 import * as T from 'three/webgpu'
 import {attribute,positionGeometry,normalGeometry,transformNormalToView,vec2,vec3,normalize,
   mix,float,smoothstep,sin,texture,max} from 'three/tsl'
@@ -75,6 +76,7 @@ export function createHedge(options={}){
   const profile=hedgeProfiles[species]
   const group=new T.Group()
   group.name=profile.label
+  identifyPlant(group,species)
   const state=fieldState(group,windDirection,height,options)
   const {u}=state
   u.growth.value=unit(options.growth??1,'growth')
@@ -95,6 +97,7 @@ export function createHedge(options={}){
     geometry.userData.spans=raw.spans
     geometry.boundingBox=bounds.clone()
     const mesh=new T.Mesh(geometry,mat)
+    identifyPlant(mesh,species)
     mesh.receiveShadow=receiveShadow;mesh.castShadow=castShadow
     mesh.frustumCulled=false;mesh.visible=false
     mesh.name=profile.label+' · '+lod

@@ -2,7 +2,47 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {Vector3} from 'three'
-import {plantCatalog,getHedgePlan,createPlantGeometry,getPlantData,getPlantTemplate,getPlantMap,getStandData,createStandGeometry} from 'weedsjs/geometry'
+import {plantCatalog,plantTaxa,surfaceProfiles,getHedgePlan,createPlantGeometry,getPlantData,getPlantTemplate,getPlantMap,getStandData,createStandGeometry} from 'weedsjs/geometry'
+
+test('every plant and surface preset carries a scoped scientific name',()=>{
+  const keys=[...Object.keys(plantCatalog),...Object.keys(surfaceProfiles)]
+  assert.deepEqual(Object.keys(plantTaxa).sort(),keys.sort())
+  assert.ok(Object.isFrozen(plantTaxa))
+  for(const id of keys){
+    const taxon=plantTaxa[id],entry=plantCatalog[id]??surfaceProfiles[id]
+    assert.ok(Object.isFrozen(taxon))
+    assert.match(taxon.scientificName,/^(?:\u00d7 )?[A-Z][a-z]+(?: [a-z.\u00d7-]+)*$/,id)
+    assert.ok(['species','subspecies','genus','family','hybrid','aggregate','reference'].includes(taxon.nameScope),id)
+    for(const key of ['scientificName','nameScope']){
+      assert.equal(entry[key],taxon[key],id)
+      if(entry.profile)assert.equal(entry.profile[key],taxon[key],id)
+    }
+  }
+  assert.equal(plantCatalog.maize.scientificName,'Zea mays')
+  assert.equal(plantCatalog.ivy.scientificName,'Hedera helix')
+  assert.equal(plantCatalog.houseVine.scientificName,plantCatalog.vineyard.scientificName)
+  assert.equal(plantCatalog.kale.scientificName,plantCatalog.cauliflower.scientificName)
+  assert.equal(plantCatalog.meadow.nameScope,'family')
+  assert.equal(plantCatalog.sedge.nameScope,'genus')
+  assert.equal(plantCatalog.dandelion.nameScope,'aggregate')
+  assert.equal(plantCatalog.strawberry.nameScope,'hybrid')
+  assert.equal(plantCatalog.emmer.nameScope,'subspecies')
+  for(const p of Object.values(surfaceProfiles))assert.equal(p.nameScope,'reference')
+})
+
+test('baked geometries and dormant plants retain their botanical identity',()=>{
+  const options={season:'summer',roots:[{x:0,z:0}]}
+  const specimen=createPlantGeometry('wildGarlic',options)
+  const stand=createStandGeometry('wildGarlic',options)
+  for(const data of [specimen.userData,stand.userData,getPlantData('wildGarlic',options),getStandData('wildGarlic',options)]){
+    assert.equal(data.species,'wildGarlic')
+    assert.equal(data.scientificName,'Allium ursinum')
+    assert.equal(data.nameScope,'species')
+  }
+  assert.equal(stand.index.count,0)
+  specimen.dispose()
+  stand.dispose()
+})
 
 function audit(d){
   const {attributes:a,index,components,bounds,material}=d
@@ -86,9 +126,13 @@ test('all 164 entries expose independent, finite and indexed detail levels',()=>
     for(let variant=0;variant<info.variants;variant++){
       for(const lod of info.stand?[...info.lods,'stand']:info.lods){
         const raw=getPlantTemplate(species,{variant,lod})
+        assert.equal(raw.scientificName,info.scientificName)
+        assert.equal(raw.nameScope,info.nameScope)
         const buffers=new Set(Object.values(raw.attributes).map(a=>a.array))
         for(const buffer of buffers)assert.ok(buffer.every(Number.isFinite),species+' '+lod+' raw attributes')
         const d=getPlantData(species,{lod,variant})
+        assert.equal(d.scientificName,info.scientificName)
+        assert.equal(d.nameScope,info.nameScope)
         assert.ok(d.index.length)
         assert.ok(d.material.doubleSided)
         assert.equal(d.material.colorSpace,'linear-srgb')

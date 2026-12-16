@@ -1,6 +1,6 @@
 {
   "name": "weedsjs",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "description": "Procedural grass, crops, vineyards, gardens and woodland for Three.js and WebGPU.",
   "license": "MIT",
   "type": "module",
@@ -36,6 +36,7 @@
     "test": "node --test test/*.test.mjs",
     "check": "node scripts/check.mjs && node scripts/check.mjs gl && node scripts/verify-field.mjs && node scripts/verify-field.mjs --gl && node scripts/verify-host.mjs && node scripts/verify-host.mjs --gl",
     "check:contacts": "node scripts/verify-contacts.mjs",
+    "check:moss": "node scripts/verify-moss.mjs && node scripts/verify-moss.mjs --gl",
     "check:climbers": "node scripts/verify-climbers.mjs",
     "check:plants": "node scripts/verify-plants.mjs && node scripts/verify-plants.mjs --gl",
     "motion": "node scripts/motion.mjs"

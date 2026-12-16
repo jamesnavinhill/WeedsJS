@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {createWallPlant} from 'weedsjs'
-import {guide,landscape,profiles,cameraView} from './climber-stage.js'
+import {createWallPlant,plantTaxa} from 'weedsjs'
+import {guide,landscape,habits,cameraView} from './climber-stage.js'
 
 const $=q=>document.querySelector(q),all=q=>document.querySelectorAll(q)
 const query=new URLSearchParams(location.search),stage=$('#stage'),notice=$('#status')
@@ -103,8 +103,8 @@ function plantNow(){
   plant=next;scene.add(plant.group)
   const {species}=opts
   $('#name').textContent=$('#species').selectedOptions[0].text
-  $('#latin').textContent=profiles[species][0]
-  $('#habit').textContent=profiles[species][1]
+  $('#latin').textContent=plantTaxa[species].scientificName
+  $('#habit').textContent=habits[species]
   for(const b of supports)b.setAttribute('aria-pressed',String(b.dataset.site===site))
   $('[data-view="back"]').textContent=site==='window'||site==='corner'?'Side':'Back'
   canvas.dataset.species=species;canvas.dataset.site=site

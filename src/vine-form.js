@@ -1,7 +1,9 @@
 import * as T from 'three'
+import {plantTaxa} from './taxonomy.js'
 import {random,positive} from './seed.js'
 
 export const vineyardProfile=Object.freeze({
+  ...plantTaxa.vineyard,
   height:1.75,rowSpacing:2.25,lyreRowSpacing:3.2,spacing:1.1,cordon:.70,post:1.66,
   span:3.3,maturity:.88,wireGap:.26,lyreAngle:18,
   doubleArch:Object.freeze({spacing:1.40,span:4.20,head:.54,upperWire:.92,

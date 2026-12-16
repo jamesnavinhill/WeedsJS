@@ -298,7 +298,11 @@ test('flower communities keep their roots, species and instance buffers through 
     field.update(cam,0)
     const first=snapshot(field)
     const ids=new Map(),buffers=[]
+    assert.equal(field.group.userData.scientificName,undefined)
     for(const m of field.group.children){
+      const botanical={Poppy:'Papaver rhoeas',Cornflower:'Centaurea cyanus',Chamomile:'Matricaria chamomilla'}
+      assert.equal(m.userData.scientificName,botanical[m.name])
+      assert.equal(m.geometry.userData.scientificName,botanical[m.name])
       const g=m.geometry,{root}=g.attributes
       buffers.push([root.data,root.data.version])
       for(let i=0;i<g.instanceCount;i++){

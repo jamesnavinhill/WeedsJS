@@ -1,10 +1,15 @@
 // CPU-only entry point. This graph has no renderer, shaders, DOM or texture loader.
 import {BufferAttribute,BufferGeometry,Color,Vector3,MathUtils} from 'three'
+import {plantTaxa} from './taxonomy.js'
+export {plantTaxa}
 import {finite,positive,unit} from './seed.js'
 import {placedRoots,fruitAmounts} from './surface.js'
 import {standShape} from './distance.js'
 import {seasonName,inSeason,seasonalDrying,winterLeaves,winterFruit,undergroundEnabled} from './seasons.js'
 export {createObstacleMask} from './surface.js'
+export {createSurfaceField,surfaceProfiles} from './surface-field.js'
+export {getSurfaceData} from './surface-geometry.js'
+import {surfacePixels} from './surface-map.js'
 export {createFieldPattern,cultivationStyles} from './cultivation.js'
 export {getHopPlan} from './hop-plan.js'
 export {getBedPlan} from './beds.js'
@@ -48,14 +53,14 @@ function register(species,profile,group,variants=3){
     species==='beetroot'||species==='cabbage'||profile.gardenLeaf?'gardenLeaf':
     profile.pads&&species!=='pondweed'?'pad':group==='understory'||profile.blooms||Object.hasOwn(wildPlantProfiles,species)||
     ['sunflower','flax','buckwheat','potato','beet'].includes(species)?'tissue':null
-  registry[species]=Object.freeze({species,label,group,variants,lods,distances:Object.freeze(distances),
+  registry[species]=Object.freeze({species,label,...plantTaxa[species],group,variants,lods,distances:Object.freeze(distances),
     height:profile.height,materialMap,profile,stand:!!profile.standAt||Object.hasOwn(wildPlantProfiles,species)||group==='understory'})
 }
 for(const [key,p] of Object.entries(grassProfiles))register(key,p,'grass')
 for(const [key,p] of Object.entries(cropProfiles))register(key,p,'crop')
 for(const [key,p] of Object.entries(tallGrassProfiles))register(key,p,'tall',key==='reeds'?2:3)
 for(const key of Object.keys(flowers))register(key,Object.freeze({
-  height:[.735,.685,.551][flowers[key]],detail:4,mid:8,flex:.37,blooms:true}),'flower')
+  ...plantTaxa[key],height:[.735,.685,.551][flowers[key]],detail:4,mid:8,flex:.37,blooms:true}),'flower')
 for(const [key,p] of Object.entries(understoryProfiles))register(key,p,'understory')
 register('vineyard',vineyardProfile,'vineyard')
 for(const [key,p] of Object.entries(wildPlantProfiles))register(key,p,p.habitat)
@@ -74,6 +79,7 @@ const roseParts=Object.freeze(['stem','leaf','shoot','flower','hip','vein','bark
 const hedgeParts=Object.freeze(['core','leaf'])
 const hedgeChannels=['leaf depth','new growth','fold','leaf edge']
 const dataMaps={
+  surface:{channels:['rosettes','crust plates','slope U','slope V'],wrap:'repeat',generate:surfacePixels},
   climber:{channels:['palmate veins','leaflet veins','leaf pigment','tissue grain'],wrap:'clamp',generate:climberPixels},
   boxHedge:{channels:hedgeChannels,wrap:'repeat',generate:()=>hedgePixels(false)},
   yewHedge:{channels:hedgeChannels,wrap:'repeat',generate:()=>hedgePixels(true)},
@@ -119,7 +125,7 @@ function selection(species,o){
       species==='climbingRose'?roseParts:info.group==='climber'?groveParts:info.group==='hedge'?hedgeParts:underground?rootParts:organNames}
   if(underground)material.storageMap='rootSkin'
   if(info.profile.harvest==='pick')material.fruitRoughness=.91-.54*lerp(info.profile.fruitGloss,1,wetness)
-  return {species,info,level,lod,variant,seed,material,growth,cutHeight,height,maturity,wetness,drought,
+  return {species,...plantTaxa[species],info,level,lod,variant,seed,material,growth,cutHeight,height,maturity,wetness,drought,
     season,fruit,underground,present:inSeason(info.profile,season)&&(info.profile.harvest!=='lift'||fruit>0)}
 }
 
@@ -433,7 +439,7 @@ function emptyAttributes(count){
 export function getPlantData(species,options={}){
   const s=getPlantTemplate(species,options)
   const {info,attributes:raw,index,start,count,material,lod,variant}=s
-  if(!s.present)return {species,lod,variant,attributes:emptyAttributes(0),components,
+  if(!s.present)return {species,...plantTaxa[species],lod,variant,attributes:emptyAttributes(0),components,
     index:new Uint16Array(),material,bounds:{min:[0,0,0],max:[0,0,0]}}
   const pose=info.group==='hedge'?hedgePose(s):info.group==='grass'?bladePose(s):species==='vineyard'?vinePose(s):info.group==='climber'?climberPose(s):herbPose(s)
   const marked=new Int32Array(raw.position.count).fill(-1)
@@ -505,7 +511,7 @@ export function getPlantData(species,options={}){
   }
   const indices=live>65535?new Uint32Array(triangles):new Uint16Array(triangles)
   orientFaces(indices,attributes.position,attributes.normal)
-  const result={species,lod,variant,attributes,components,index:indices,material,bounds:{min,max}}
+  const result={species,...plantTaxa[species],lod,variant,attributes,components,index:indices,material,bounds:{min,max}}
   if(spans)result.spans=spans
   return result
 }
@@ -521,7 +527,7 @@ function asGeometry(data){
     g.setAttribute(key,new BufferAttribute(values,components[key]))
   }
   g.setIndex(new BufferAttribute(data.index,1))
-  g.userData={species:data.species,lod:data.lod,variant:data.variant,material:data.material}
+  g.userData={species:data.species,...plantTaxa[data.species],lod:data.lod,variant:data.variant,material:data.material}
   if(data.roots!==undefined)g.userData.roots=data.roots
   if(data.spans)g.userData.spans=data.spans
   g.computeBoundingBox();g.computeBoundingSphere()
@@ -603,7 +609,7 @@ export function getStandData(species,options={}){
   }
   if(!total){min.fill(0);max.fill(0)}
   if(options.surfaceAt)orientFaces(index,attributes.position,attributes.normal)
-  return {species,lod:selected.lod,roots:visible,attributes,components,index,
+  return {species,...plantTaxa[species],lod:selected.lod,roots:visible,attributes,components,index,
     material:selected.material,bounds:{min,max}}
 }
 

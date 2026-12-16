@@ -1,10 +1,11 @@
+import {namedProfiles} from './taxonomy.js'
 // The dense crops keep a single interleaved buffer and the existing three
 // prefixes. Dimensions describe the adult template in local metres.
 function grain(label,height,rowSpacing,spacing,rootGap,flex,detail,mid,green,gold,stand){
   return Object.freeze({label,height,rowSpacing,spacing,rootGap,flex,detail,mid,
     earth:0x493a24,green,gold,cereal:true,annual:true,...stand})
 }
-export const grainProfiles=Object.freeze({
+export const grainProfiles=namedProfiles({
   spelt:grain('Spelt',1.25,.17,.073,.021,.46,2.95,6.45,0x748547,0xbd8b52),
   einkorn:grain('Einkorn',1.07,.16,.069,.018,.48,2.8,6.22,0x829250,0xddb66c),
   emmer:grain('Emmer',1.18,.18,.076,.022,.44,2.88,6.4,0x76804c,0xb87a3e),

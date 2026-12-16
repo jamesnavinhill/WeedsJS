@@ -1,3 +1,4 @@
+import {identifyPlant} from './taxonomy.js'
 import * as T from 'three/webgpu'
 import {surfaceReader} from './surface.js'
 import {
@@ -158,6 +159,7 @@ export function createVineyard(options={}){
   }
   const group=new T.Group()
   group.name='Vineyard'
+  identifyPlant(group,'vineyard')
   const state=fieldState(group,windDirection,height,{...options,maturity:options.maturity??vineyardProfile.maturity})
   const {u}=state
   u.growth.value=growth
@@ -185,6 +187,7 @@ export function createVineyard(options={}){
     geometry.setDrawRange(0,geometry.index.count)
     const mesh=new T.Mesh(geometry,mat)
     mesh.name=name
+    if(mat===material)identifyPlant(mesh,'vineyard')
     mesh.raycast=()=>{}
     mesh.receiveShadow=receiveShadow
     mesh.castShadow=castShadow

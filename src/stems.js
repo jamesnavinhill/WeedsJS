@@ -1,6 +1,8 @@
+import {namedProfiles} from './taxonomy.js'
+
 // Taller grasses occupy a second canopy. Dimensions are local meters.
 // Each detail prefix retains the backbone, a leaf fan and a complete head.
-export const tallGrassProfiles=Object.freeze({
+export const tallGrassProfiles=namedProfiles({
   hay:Object.freeze({height:.93,rowSpacing:.144,spacing:.155,flex:.54,detail:3.1,mid:7.5,
     earth:0x493a24,green:0x689244,gold:0xc9a45b}),
   reeds:Object.freeze({height:1.88,rowSpacing:.246,spacing:.233,flex:.32,detail:4,mid:9.6,

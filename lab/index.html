@@ -159,7 +159,7 @@ button,select{white-space:nowrap}
  #legend{font-size:11px;gap:8px}
  body:has(#panel:not([hidden])) #legend{display:none}
 }
-@media(max-width:370px){.brand strong{font-size:17px}.brand sup{display:none}#tune{gap:4px}#panel{padding:12px}#panel nav button{font-size:12px;padding:7px 4px}.brand{gap:6px}.pair button{padding:6px 8px}}
+@media(max-width:396px){.brand strong{font-size:17px}.brand sup{display:none}#tune{gap:4px}#panel{padding:12px}#panel nav button{font-size:12px;padding:7px 4px}.brand{gap:6px}.pair button{padding:6px 8px}}
 @media(max-height:520px){#panel{top:10px;max-height:calc(100dvh - 20px)}}
 .labPages{position:absolute;right:24px;top:76px;display:flex;gap:6px}
 .labPages a{pointer-events:auto;background:#182019e0;border:1px solid #ffffff47;padding:8px 14px;border-radius:26px;text-decoration:none;color:#e4eec6;font-size:13px}
@@ -169,10 +169,10 @@ body:has(#panel:not([hidden])) .labPages{display:none}
 @media(max-width:395px){.labPages{right:7px;gap:4px}.labPages a{padding:6px 8px;font-size:11px}}
 </style></head>
 <body class="crops"><main></main><div id="labels"></div>
-<header><div class="brand"><strong><a href="https://github.com/maxliebscher/WeedsJS" target="_blank" rel="noopener" title="WeedsJS on GitHub">WeedsJS <sup>0.22.0</sup></a></strong>
+<header><div class="brand"><strong><a href="https://github.com/maxliebscher/WeedsJS" target="_blank" rel="noopener" title="WeedsJS on GitHub">WeedsJS <sup>0.23.0</sup></a></strong>
 <nav class="pair" aria-label="Collection"><button data-set="crops" aria-pressed="true">Crops</button><button data-set="grass" aria-pressed="false">Grass</button><button data-set="margin" aria-pressed="false">Biomes</button></nav></div>
 <nav aria-label="Camera"><button data-view="near">Detail</button><button data-view="design" aria-pressed="true">Field</button><button data-view="far">Overview</button><button class="cropOnly" data-view="cob" title="Inspect maize on the stalk. Adjust maturity to reveal the kernels.">Corn cob</button><select class="cropOnly" aria-label="Crop collection" id="cropPage"></select><button data-view="training">Vine form</button><button data-view="head" title="Inspect the permanent wood and pruning cuts">Head</button><select id="training" aria-label="Vine training"><option value="arch">Single arch</option><option value="y">Y · Double arch</option><option value="lyre">Lyre</option></select><button class="marginOnly" id="habitat">Habitat</button><button title="Compare clustered roots with an even scatter" id="clumps" class="grassOnly">Clumps on</button></nav>
-<div class="status"><small id="stats"></small><button id="tune" aria-expanded="false" aria-controls="panel"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 5h4m4 0h8M2 15h8m4 0h4"/><circle cx="8" cy="5" r="2"/><circle cx="12" cy="15" r="2"/></svg>Tune</button></div></header><nav class="labPages" aria-label="Labs"><a href="./climbers.html">Climbers ↗</a><a href="./contact.html">Contact lab ↗</a><a id="plantLibrary" href="./plants.html">Plant library ↗</a></nav>
+<div class="status"><small id="stats"></small><button id="tune" aria-expanded="false" aria-controls="panel"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 5h4m4 0h8M2 15h8m4 0h4"/><circle cx="8" cy="5" r="2"/><circle cx="12" cy="15" r="2"/></svg>Tune</button></div></header><nav class="labPages" aria-label="Labs"><a href="./moss.html">Moss ↗</a><a href="./climbers.html">Climbers ↗</a><a href="./contact.html">Contact lab ↗</a><a id="plantLibrary" href="./plants.html">Plant library ↗</a></nav>
 <nav class="pair" id="biomes" aria-label="Biome"><select id="biomeSelect" aria-label="Select biome"></select><select id="farmSelect" aria-label="Farm landscapes"><option disabled value="">Farmland</option></select></nav>
 <footer><span id="hint">Drag · Look around　 WASD · Walk　 Shift · Run</span>
 <label class="bar" id="maturityBar">Maturity <input id="cobSlider" type="range" min="0" max="100" step="1" value="60"><span id="maturityReadout">60%</span></label>

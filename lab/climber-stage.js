@@ -3,13 +3,13 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {random} from 'weedsjs'
 
-export const profiles={
-  ivy:['Hedera helix','Clings with short aerial roots. Keeps its leaves in winter.'],
-  bostonIvy:['Parthenocissus tricuspidata','Three lobes per leaf. Branched tendrils end in sticky pads.'],
-  virginiaCreeper:['Parthenocissus quinquefolia','Five leaflets fan out from each stalk. Sticky pads grip the surface.'],
-  honeysuckle:['Lonicera periclymenum','Twining stems carry pale trumpets and red autumn berries.'],
-  clematis:['Clematis vitalba','Leaf stalks curl around supports. White flowers turn to silky seed heads.'],
-  houseVine:['Vitis vinifera','A trained grapevine with curling tendrils and hanging bunches.']
+export const habits={
+  ivy:'Clings with short aerial roots. Keeps its leaves in winter.',
+  bostonIvy:'Three lobes per leaf. Branched tendrils end in sticky pads.',
+  virginiaCreeper:'Five leaflets fan out from each stalk. Sticky pads grip the surface.',
+  honeysuckle:'Twining stems carry pale trumpets and red autumn berries.',
+  clematis:'Leaf stalks curl around supports. White flowers turn to silky seed heads.',
+  houseVine:'A trained grapevine with curling tendrils and hanging bunches.'
 }
 const height=1.68,depth=.46,radius=.086
 const opening=(x,y)=>Math.min(Math.hypot(x,y-1.312)-.538,2.697-y)

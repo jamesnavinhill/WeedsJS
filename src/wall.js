@@ -1,3 +1,4 @@
+import {identifyPlant} from './taxonomy.js'
 import * as T from 'three/webgpu'
 import {attribute,positionGeometry,normalGeometry,transformNormalToView,vec3,normalize,
   mix,float,smoothstep,sin,length,cross,dot} from 'three/tsl'
@@ -107,6 +108,7 @@ export function createWallPlant(options={}){
   x.normalize();y.crossVectors(z,x)
   const group=new T.Group()
   group.name=info.label
+  identifyPlant(group,species)
   group.position.copy(vector(origin,'origin'))
   group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z))
   const height=positive(options.height??info.height,'height')
@@ -138,6 +140,7 @@ export function createWallPlant(options={}){
     g.computeBoundingBox()
     if(!lazy||!meshes.size)bounds.union(g.boundingBox)
     const mesh=new T.Mesh(g,mat)
+    identifyPlant(mesh,species)
     mesh.name=info.label+' · '+(raw.lod??info.lods[lod]??lod)
     mesh.castShadow=castShadow
     mesh.receiveShadow=receiveShadow

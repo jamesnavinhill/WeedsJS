@@ -1,9 +1,11 @@
+import {plantTaxa} from './taxonomy.js'
 import {tuft} from './botany.js'
 import {leafBlade} from './kitchen-leaf.js'
 
 const {sin,cos,PI}=Math,golden=PI*(3-Math.sqrt(5))
 
 export const hopProfile=Object.freeze({
+  ...plantTaxa.hops,
   label:'Hops',height:4.7,rowSpacing:2.86,spacing:1.04,rootGap:.42,flex:.062,
   detail:4.36,mid:9.33,earth:0x493620,green:0x467c32,gold:0x958447,
   spread:.185,floor:.935,thin:.025,retention:.985,leafLoad:.219,
@@ -11,12 +13,14 @@ export const hopProfile=Object.freeze({
 })
 
 export const stubbleProfile=Object.freeze({
+  ...plantTaxa.stubble,
   label:'Cereal stubble',height:.17,rowSpacing:.176,spacing:.136,rootGap:.045,flex:.158,
   detail:1.9,mid:4.78,earth:0x53341f,green:0x978345,gold:0xba884d,
   spread:.89,floor:.232,thin:.126,branched:true
 })
 
 export const windrowProfile=Object.freeze({
+  ...plantTaxa.hay,
   height:.306,rowSpacing:5.21,spacing:.64,rootGap:.24,flex:.012,detail:3.85,mid:9.7,
   earth:0x53341f,green:0xb68b4b,gold:0xc39958,spread:.031,floor:1,thin:0,
   retention:1,branched:true

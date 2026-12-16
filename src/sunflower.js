@@ -1,6 +1,8 @@
+import {plantTaxa} from './taxonomy.js'
 import {random} from './seed.js'
 
 export const sunflowerProfile=Object.freeze({
+  ...plantTaxa.sunflower,
   height:1.9,rowSpacing:.70,spacing:.32,flex:.30,detail:4,mid:9,
   earth:0x493622,green:0x446930,gold:0x9b7138
 })

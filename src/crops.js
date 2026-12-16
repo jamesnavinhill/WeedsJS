@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {identifyPlant} from './taxonomy.js'
 import {pairLeaves,turnLeaves} from './leaf-spacing.js'
 import {contactPose} from './contact-node.js'
 export {createPlantContacts} from './contacts.js'
@@ -536,6 +537,7 @@ function createStand(species,profile,options){
   }
   const maize=species==='maize',rape=species==='rapeseed',sunflower=species==='sunflower'
   const group=new T.Group()
+  if(!flowers&&!windrow&&!reeds)identifyPlant(group,species)
   group.name=understory?'Understory · '+species:flowers?'Wildflowers':reeds?'Reed bed':hay?'Hay meadow':'Crop · '+species
   const state=fieldState(group,windDirection,height,{...options,maturity:options.maturity??.60})
   const {u,setConditions}=state
@@ -655,14 +657,19 @@ function createStand(species,profile,options){
     geometry.boundingBox=new T.Box3()
     geometry.boundingSphere=new T.Sphere()
     const mesh=new T.Mesh(geometry,paired?closeMaterial:material)
+    // Each flower or reed batch has its own identity within a mixed stand.
+    const variant=templates.indexOf(batch.template)
+    const id=flowers?['poppy','cornflower','chamomile'][variant]:
+      reeds&&variant===2?'cattail':windrow?'hay':species
+    identifyPlant(mesh,id)
     mesh.raycast=()=>{}
     mesh.receiveShadow=receiveShadow
     mesh.castShadow=castShadow
     if(batch.level<0)mesh.name=species+' stand '+silhouettes.indexOf(batch.template)
-    else if(understory)mesh.name=species+' '+templates.indexOf(batch.template)
+    else if(understory)mesh.name=species+' '+variant
     else if(natural){
       const names=flowers?['Poppy','Cornflower','Chamomile']:reeds?['Reed','Reed','Cattail']:['Foxtail','Plume','Oat']
-      mesh.name=names[templates.indexOf(batch.template)]
+      mesh.name=names[variant]
     }
     group.add(mesh)
     const page={mesh,geometry,data,count:0,scale:0}

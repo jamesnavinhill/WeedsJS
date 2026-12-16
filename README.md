@@ -13,6 +13,7 @@
   <a href="https://maxliebscher.github.io/WeedsJS/plants.html">Plant library</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/contact.html">Contact lab</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/climbers.html">Climber lab</a> ·
+  <a href="https://maxliebscher.github.io/WeedsJS/moss.html">Moss lab</a> ·
   <a href="#central-european-fields">Fields</a> ·
   <a href="#harvest">Harvest</a> ·
   <a href="#quick-start">Quick start</a> ·
@@ -133,9 +134,23 @@ Select a plant name in any habitat to inspect its geometry. At the [old gateway]
 
 In the [Climber lab](https://maxliebscher.github.io/WeedsJS/climbers.html), replay growth from ground level over a wall, try a corner or a post and vary the spread and density. Compare English ivy, Boston ivy, Virginia creeper, honeysuckle, traveller’s joy and the house grapevine. [Use the same guides](docs/API.md#climbing-over-a-support) in a scene or a geometry worker.
 
+### Moss and lichens
+
+<p align="center">
+  <a href="https://maxliebscher.github.io/WeedsJS/moss.html?site=stone&amp;view=detail"><img src="docs/media/moss-stone.webp" width="32%" alt="Feather moss, pale lichen branches and a golden crust on broken stone"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/moss.html?site=root"><img src="docs/media/moss-root.webp" width="32%" alt="Moss following the ridges of a weathered root"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/moss.html?site=wall"><img src="docs/media/moss-wall.webp" width="32%" alt="Colonies spreading through recessed masonry joints"></a>
+</p>
+
+In the [Moss lab](https://maxliebscher.github.io/WeedsJS/moss.html), clear the stone, paint a patch and press **Grow**. Try **Wear** to flatten a trail or **Scrape** to expose the stone. Turn down moisture to see where the colony survives. **Open GLB** accepts a local static model and **Copy JS** replays the edits on that model in your scene.
+
+The [surface API](docs/API.md#moss-and-lichens) adds cushion, feather and star moss, silver and golden crusts, and branching reindeer lichen. Growth follows connected triangles across UV seams. The middle and far tiers each draw the surface in one pass. Only the close view adds individual shoots.
+
 ### Individual plants and patches
 
 In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 164 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
+
+Every plant and all six moss and lichen presets have a [scientific name](docs/API.md#scientific-names). Read `plantCatalog.ivy.scientificName` or look up any of the 170 IDs in `plantTaxa`. The `nameScope` field distinguishes species, broader groups and botanical references for stylized forms.
 
 ```js
 import { createPlantGeometry, getPlantData, createStandGeometry, plantCatalog } from 'weedsjs/geometry'
@@ -228,15 +243,16 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the contact lab at `/contact.html`, the climber lab at `/climbers.html` and the light study at `/example.html`. **High** caps rendering at 60 FPS and **Eco** at 30. Add `?gl` to try the WebGL 2 fallback.
+Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the contact lab at `/contact.html`, the climber lab at `/climbers.html`, the moss lab at `/moss.html` and the light study at `/example.html`. **High** caps rendering at 60 FPS and **Eco** at 30. Add `?gl` to try the WebGL 2 fallback.
 
 | Command | Result |
 | --- | --- |
 | `npm test` | Tests placement, growth, weather, detail levels and buffer reuse. |
-| `npm run build` | Writes four standalone pages to `dist/`. Keep them together for offline navigation. |
+| `npm run build` | Writes six standalone pages to `dist/`. Keep them together for offline navigation. |
 | `npm run check` | Exercises both backends in Chrome after building. Requires WebGPU. |
 | `npm run check:contacts` | Checks body penetration, leaf spacing and a field walk on both backends. |
 | `npm run check:climbers` | Checks four supports, growth, replay, seasonal changes, copying a setup and mobile layout on both backends. |
+| `npm run check:moss` | Tests brush strokes, wear, growth, touch, detail levels and GLB recipe replay on both backends. |
 | `npm run check:plants` | Tests all 164 entries, 29 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
 | `npm run motion` | Samples brightness changes in moving grass after building. Add `-- --crops=3` for the third field comparison or `-- --crops=1 --wet` for wet crops. Requires Chrome with WebGPU. |
 

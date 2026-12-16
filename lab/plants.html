@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>WeedsJS · Plant library</title>
-<meta name="description" content="Explore twenty habitats, from a mossy root crossing to a harvestable vegetable garden. Inspect every species and compare detail levels.">
+<meta name="description" content="Explore 29 habitats, from a mossy root crossing to a harvestable vegetable garden. Inspect every species and compare detail levels.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2311261d'/%3E%3Cpath fill='%23dbee99' d='M14 26Q12 16 6 11Q12 12 16 20Q16 10 23 5Q19 13 19 21Q22 15 28 14Q23 18 21 26Z'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--glass:#132019eb;--ink:#f7f7e9;--muted:#e4e6d9;--lime:#e2f2ac;--stroke:#ecffdf38;--pad:clamp(18px,3vw,46px)}
@@ -52,6 +52,11 @@ h1{font:italic clamp(40px,4.1vw,69px)/1.04 Georgia,serif;letter-spacing:-.045em;
 #links,#metrics{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;color:#f6f7ee;min-height:21px}
 #links a{color:inherit;text-decoration:underline;text-decoration-color:#ecf0da68;text-underline-offset:4px}
 #links a:hover{color:var(--lime);text-decoration-color:var(--lime)}
+#botanical{display:flex;align-items:baseline;gap:4px 9px;flex-wrap:wrap;margin:-2px 0 8px;color:#e3efbc;text-shadow:0 1px 5px #0e190f90}
+#scientific{font:italic clamp(17px,1.42vw,23px)/1.15 Georgia,serif}
+#nameScope{font:10px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em}
+#nameScope:empty{display:none}
+@media(max-width:775px),(max-height:625px){#botanical{margin:0 0 4px}#scientific{font-size:15px}#nameScope{font-size:9px}}
 #metrics{font:13px ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .controls{width:292px;flex-shrink:0;display:grid;gap:13px;padding:16px 18px;background:var(--glass);border-radius:20px;border:1px solid var(--stroke);pointer-events:auto}
 .controls label{display:grid;grid-template-columns:66px 1fr 40px;align-items:center;font-size:13px;gap:10px}
@@ -192,7 +197,7 @@ body.editing #guides circle{r:10px}
 <aside id="snippet" hidden><div><span id="copyNote">Geometry code</span><button id="dismiss">Close</button></div><pre id="code"></pre></aside>
 <footer>
   <div class="story">
-   <div><div id="kicker"></div><h1 id="title"></h1><div id="links" class="mix"></div><div id="metrics" class="solo"></div><output id="gardenCost" hidden></output></div>
+   <div><div id="kicker"></div><h1 id="title"></h1><div id="botanical" class="solo"><i id="scientific"></i><span id="nameScope"></span></div><div id="links" class="mix"></div><div id="metrics" class="solo"></div><output id="gardenCost" hidden></output></div>
    <div class="controls">
     <div class="actions conditions">
       <select id="season" aria-label="Season"></select>

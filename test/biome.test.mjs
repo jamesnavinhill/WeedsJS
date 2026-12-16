@@ -42,6 +42,9 @@ test('tall grass stands contain separate rooted reed, cattail and hay forms',()=
       for(const mesh of stand.group.children){
         if(!mesh.visible)continue
         names.add(mesh.name)
+        const botanical=species==='hay'?'Poaceae':mesh.name==='Cattail'?'Typha':'Phragmites australis'
+        assert.equal(mesh.userData.scientificName,botanical)
+        assert.equal(mesh.geometry.userData.scientificName,botanical)
         assert.ok(mesh.geometry.index.count>0)
         const root=mesh.geometry.attributes.root
         assert.equal(root.data.stride,12)

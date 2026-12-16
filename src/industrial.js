@@ -1,7 +1,8 @@
+import {namedProfiles} from './taxonomy.js'
 // Cover crops, dye plants, traditional field crops and two cereal companions.
 import {floweringCrop,leaflet,stemPoint,filament,spindle} from './pulses.js'
 
-export const industrialProfiles=Object.freeze({
+export const industrialProfiles=namedProfiles({
   tobacco:floweringCrop('Tobacco',1.72,.754,.407,.224,.19,3.54,8.85,0x69903a,0xc8893f,0xf5a697,.182,.71,.512),
   hemp:floweringCrop('Fibre hemp',2.12,.399,.241,.093,.281,2.54,6.22,0x487833,0x989143,0xadc26c,.519,.374,.238),
   mustard:floweringCrop('White mustard',.938,.259,.168,.064,.343,2.14,4.87,0x608530,0xb18a3d,0xffdf26,.641,.28),

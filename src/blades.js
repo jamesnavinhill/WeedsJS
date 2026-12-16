@@ -1,6 +1,7 @@
 import * as T from 'three'
+import {namedProfiles} from './taxonomy.js'
 
-export const grassProfiles=Object.freeze({
+export const grassProfiles=namedProfiles({
   meadow: Object.freeze({height:.51,width:.016,root:0x1b3c27,fresh:0x5f9738,dry:0xcdaf57,
     heightVariation:.46,widthVariation:.47,clumping:.66,seedHeads:.083,cutHeight:.065}),
   painterly: Object.freeze({height:.44,width:.028,root:0x123f2d,fresh:0x43a04c,dry:0xffc344,

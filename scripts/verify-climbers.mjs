@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
-import {createWallPlant} from 'weedsjs'
+import {createWallPlant,plantTaxa} from 'weedsjs'
 
 const browser=await chromium.launch({channel:'chrome'})
 try{
@@ -40,6 +40,7 @@ try{
       await page.click('[data-view="'+view+'"]')
       const d=await idle(+previous.frames)
       assert.equal(d.site,site);assert.equal(d.species,species)
+      assert.equal(await page.locator('#latin').textContent(),plantTaxa[species].scientificName)
       assert.ok(+d.triangles>60)
       assert.ok((await canvas.screenshot()).length>12000)
       await page.click('#copy')

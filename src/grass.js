@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {identifyPlant} from './taxonomy.js'
 import {contactPose} from './contact-node.js'
 export {createPlantContacts} from './contacts.js'
 export {createObstacleMask} from './surface.js'
@@ -341,6 +342,7 @@ export function createGrass(options={}){
   profile.pz=(phases()-origin())*64
   const group=new T.Group(), slots=[]
   group.name='Grass · '+name
+  identifyPlant(group,name)
   const state=fieldState(group,windDirection,profile.height,options)
   const {u,setConditions}=state
   u.cut=uniform(profile.cutHeight)
@@ -401,6 +403,7 @@ export function createGrass(options={}){
     g.boundingBox=new T.Box3()
     g.boundingSphere=new T.Sphere()
     const mesh=new T.Mesh(g,material)
+    identifyPlant(mesh,name)
     mesh.receiveShadow=receiveShadow
     mesh.raycast=()=>{} // The GPU deforms a template. Pick the host terrain instead.
     mesh.visible=false

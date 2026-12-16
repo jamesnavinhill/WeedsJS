@@ -4,7 +4,7 @@
 
 [Plants](#individual-plant-geometry) · [Harvest](#harvest) · [Terrain](#terrain-and-fixed-roots) · [Woodland](#primeval-woodland) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Contact](#plant-contact) · [Performance](#costs-and-limits)
 
-[Individual geometry](#individual-plant-geometry) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Wall plants](#wall-plants)
+[Individual geometry](#individual-plant-geometry) · [Scientific names](#scientific-names) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Wall plants](#wall-plants) · [Moss and lichens](#moss-and-lichens)
 
 ## Individual plant geometry
 
@@ -57,11 +57,32 @@ Plants use local meters with Y pointing up. Roots default to the origin. A wall 
 | Crops and vines | `maize`, `wheat`, `barley`, `rapeseed`, `sunflower`, `potato`, `beet`, `oats`, `rye`, `flax`, `buckwheat`, `vineyard` |
 | Field flowers and borders | `poppy`, `cornflower`, `chamomile`, `bramble`, `nettle`, `hollyhock`, `sage` |
 
-`plantCatalog[key]` is read-only. Each entry has a label, group, nominal height, profile, variant count and supported levels in ascending detail. Choose `'far'`, `'mid'` or `'near'` (default). Maize and blackberry also have `'macro'`. Numeric indices follow the same order, starting at zero. `distances` contains suggested switch radii in descending meters. For example, below the first radius switch from far to mid. Use hysteresis when implementing your own LOD selection.
+`plantCatalog[key]` is read-only. Each entry has a label, `scientificName`, `nameScope`, group, nominal height, profile, variant count and supported levels in ascending detail. Choose `'far'`, `'mid'` or `'near'` (default). Maize and blackberry also have `'macro'`. Numeric indices follow the same order, starting at zero. `distances` contains suggested switch radii in descending meters. For example, below the first radius switch from far to mid. Use hysteresis when implementing your own LOD selection.
 
 The integer `variant` ranges from 0 to `variants - 1`. Reeds have two common reed variants. Cattail has its own entry. An optional integer `seed` varies individual details in generators that use a random stream. The three vineyard stocks are fixed shapes. Use `training: 'arch' | 'y' | 'lyre'` to select the form. This returns the stock without posts, wires or ground cover. For a facade use `houseVine`.
 
 The neutral pose bakes growth, cut height, maturity, wetness, drought, season and fruit retention. It excludes view-dependent effects, wind and contact. Hedge plans and baked stands can include terrain elevations. Normals and linear colors are ready to use. The field factories below animate the same source forms with per-instance variation. A standard material will respond to a scene differently from the field's thin-leaf shader.
+
+### Scientific names
+
+Use the asset ID for storage and the scientific name for display. Multiple assets can share a name. For example, kale and cauliflower have distinct IDs and both belong to *Brassica oleracea*.
+
+```js
+import { plantTaxa } from 'weedsjs/geometry'
+
+const { scientificName, nameScope } = plantTaxa.ivy  // Hedera helix, species
+const reference = plantTaxa.cushionMoss            // Leucobryum glaucum, reference
+```
+
+Both `weedsjs` and `weedsjs/geometry` export the read-only `plantTaxa` map. It covers the 164 entries in `plantCatalog` and the six presets in `surfaceProfiles`. The two fields also appear on each profile, plant template, plant or stand data object, and the `userData` of baked geometries. In mixed flower and reed stands, inspect each mesh. For surface cover, inspect the individual tuft batches in `getSurfaceData(...).tufts`. A mixed layer has no single scientific name.
+
+| `nameScope` | What the name describes |
+| --- | --- |
+| `species`, `subspecies` | A named species or subspecies, such as [emmer](https://powo.science.kew.org/taxon/urn%3Alsid%3Aipni.org%3Anames%3A77189274-1/general-information) |
+| `genus`, `family` | A broader group, such as *Carex* for sedges or Poaceae for grass styles |
+| `aggregate` | A group of closely related species, marked with `agg.` as in [water crowfoot](https://www.floraweb.de/php/artenhome.php?suchnr=23494) |
+| `hybrid` | A hybrid name with a multiplication sign, such as *Fragaria × ananassa* |
+| `reference` | A botanical model for a stylized form, such as [*Protoparmeliopsis muralis*](https://britishlichensociety.org.uk/resources/species-accounts/protoparmeliopsis-muralis) for silver lichen. The geometry alone cannot establish its species. |
 
 ### Buffers for another renderer
 
@@ -610,6 +631,123 @@ A visible plant uses one draw per pass. High selects near, mid, far or stand. Ec
 For custom renderers, `getPlantMap('climber')` returns a clamped, linear, 192 × 192 RGBA detail map. Apply red to palmate leaves (ivy, Boston ivy and the grapevine), green to other leaflets and blue and alpha to pigment and grain. Keep the material opaque. The raw `attachment.xyz` holds each blade's support normal and W its exposure. Stem segments use positive `hinge.w` as their growth duration, starting at `organ.w`. Other organs open over 0.062 growth units.
 
 In the lab, open **Old gateway → Edit vine**. Drag a handle to move it. The dashed curve previews the guide and the geometry changes on release. **Copy path** copies the factory call. Use **Reset vine** to restore the initial shape. The same `path`, `depthAt` and `allowAt` are supported by the CPU geometry functions in local wall coordinates.
+
+## Moss and lichens
+
+The [Moss lab](https://maxliebscher.github.io/WeedsJS/moss.html) has three built-in surfaces. You can also drop in a self-contained, uncompressed static GLB up to 128 MB. The lab fits the longest side into two meters. The file stays in the browser. **Copy JS** exports the settings and edits for the same model, with the original triangle order. The URL stores viewing and brush settings for the built-in surfaces. It omits strokes and local files. Right-drag to orbit, scroll to zoom, or use two fingers on a touch screen. Add `?eco` for a smaller shadow map, coarser sampling and no individual shoots. The lab caps interaction at 30 FPS, steps growth at 10 Hz and stops rendering when idle.
+
+### Attach a colony
+
+```js
+import { createSurfaceCover } from 'weedsjs'
+
+const moss = createSurfaceCover({
+  surface: rock, seed: 713, species: 'mix', coverage: 0.53,
+  spacing: 0.04, maxTufts: 1800, near: 1.8, far: 6, distance: 25,
+  wetness: 0.7, shade: 0.55, castShadow: true
+})
+rock.add(moss.group)
+
+function paint(raycaster) {
+  const hit = raycaster.intersectObject(rock, false)[0]
+  if (hit) moss.paint(hit, { species: 'featherMoss', radius: 0.14 })
+}
+
+function frame(dt) {
+  // Advance once per simulation step, even with multiple cameras.
+  moss.advance(Math.min(dt, 0.25))
+  moss.update(camera)
+  renderer.render(scene, camera)
+}
+
+// When removing this colony, call moss.dispose().
+```
+
+Use a static triangle mesh. Put it in its final pose before creating the cover. The default sampling frame includes the host's initial rotation and scale, with its origin at the host pivot. The colony follows later rigid movement. Rebuild if the underlying geometry or scale changes. An explicit `matrix` maps geometry into a custom sampling frame. The child applies its inverse to keep the result aligned. Dispose the cover separately from the original mesh.
+
+For a multi-part model, use one position-only picker. Mirrored parts retain their outward winding. Add the picker before attaching a cover and raycast it with `recursive: false`. Use the original model for lighting and rendering.
+
+```js
+import { createSurfaceCover, createSurfaceProxy } from 'weedsjs'
+
+const mesh = createSurfaceProxy(model)
+model.add(mesh)
+const colony = createSurfaceCover({ surface: mesh, species: 'starMoss' })
+mesh.add(colony.group)
+// Call colony.update(camera) before rendering.
+
+// To remove both resources
+function remove() {
+  colony.dispose()
+  mesh.removeFromParent()
+  mesh.geometry.dispose()
+  mesh.material.dispose()
+}
+```
+
+The proxy gathers visible triangle meshes in the model's local frame. It skips invisible nodes and respects draw ranges. Its default `maxTriangles` is 524288. Supply a smaller patch for dense scans. Skinned, morphed, batched and instanced hosts need a static proxy baked by the caller.
+
+### Distribution and growth
+
+Choose `mix` or one of the six keys in `surfaceProfiles`. These are surface presets, separate from the individual plant catalog.
+
+| Key | Close detail |
+| --- | --- |
+| `cushionMoss` | High domes with dense short shoots |
+| `featherMoss` | Arching stems with paired leaflets |
+| `starMoss` | Folded, pointed rosettes |
+| `silverLichen` | Thin, overlapping pale plates |
+| `goldenLichen` | Warm crusts with raised cups |
+| `reindeerLichen` | Pale, forked branch tips |
+
+`spacing` is the maximum sample edge length in meters, default 0.05. Smaller values make fine strokes possible. Existing triangles are retained. For a large scan, pass a Three.js `Box3` as `bounds` in the sampling frame. Triangles are clipped before subdivision. Each patch has a default `maxVertices` budget of 131072. A smaller region or a coarser source mesh can resolve a budget error. Increasing spacing alone cannot simplify an already dense scan.
+
+`coverage` controls initial seeding, from 0 for bare to 1 for every suitable site. Actual coverage depends on the habitat. `seed` defaults to 713. Increase `scale` above 1 for broader patches. The distribution uses local slope, concavity and seeded variation. Supply shelter, water or path masks once at creation with `habitatAt(x, y, z, normal)`. All returned channels are optional and range from 0 to 1. The callback receives a temporary normal in the sampling frame. Shade is a habitat input supplied by the scene, separate from real-time cast shadows.
+
+```js
+const habitatAt = (x, y, z, normal) => ({
+  density: y < 0 ? 0 : 1,
+  moisture: y < 0.3 ? 0.87 : 0.42,
+  shade: normal.x < 0 ? 0.8 : 0.35,
+  wear: Math.abs(x) < 0.15 ? 0.9 : 0
+})
+```
+
+Local `moisture` and `shade` use 0.5 as neutral. Exposed undersides start with fewer colonies than nearby cracks. Supply `cavity` to replace the automatic crease estimate. A density of zero or wear of one excludes a site.
+
+| Call | Effect |
+| --- | --- |
+| `cover.paint(hit, { radius, strength, species, mode })` | Accepts a Three.js raycast hit and returns the number of changed samples. Use the hit's `faceIndex` to distinguish nearby sheets. The brush follows connected edges across UV seams. Use a radius of at least two sample spacings for a continuous stroke. |
+| `cover.fill({ species, coverage })`, `cover.clear()` | Reseed the habitat or remove all colonies. On a cleared surface, plant a new patch before starting growth. |
+| `cover.setConditions({ wetness, shade, drought })` | Change the climate, with defaults of 0.66, 0.52 and 0. The water film, color and thickness respond on the next update. |
+| `cover.advance(seconds, { spread, recovery })` | Run zero or more 0.1 second steps and report whether the field changed. The default spread and recovery rates are 0.054 and 0.22. Pass 0 to turn either process off. Advance at most 30 seconds per call. |
+| `cover.setGrowth(value)` | Scale the visible colony from 0 to 1 without deleting its stored biomass. |
+| `cover.field.snapshot()`, `cover.field.restore(state)` | Copy or restore typed arrays, climate, growth and the unfinished time step on the same sampled surface. |
+| `cover.field.coverage()` | Read area-weighted live cover, accounting for growth and compression. |
+
+The default brush paints with strength 1 and radius 0.13 m. Mode `wear` compresses the mat while keeping the underlying biomass. Mode `scrape` removes biomass. Living edges can recolonize an opening. A dry patch can thin out or die back. The simulation only runs when you call `advance`. Use the time delta in seconds and schedule updates only for active patches. For a static scene, call `update(camera)` after a change or camera move.
+
+### Cost and geometry access
+
+The default `auto` mode selects by distance to the patch bounds. Up to `near` (1.75 m), the mat adds instanced shoots and plates. Each visible growth form uses one batch. `detailDensity` sets the number of candidate tufts per square meter (2080) with a per-patch ceiling of `maxTufts` (4096). Set that ceiling to zero to skip shoots. From there to `far` (6.3 m) the relief mesh uses one draw. Beyond that point an area-filtered overlay uses one draw without the detail texture. As the camera retreats, shoots shrink and the fine mat approaches the coarse mesh’s pigment and coverage before the switch. At `distance` (34 m) or outside the view the patch is hidden. Counts exclude the host and shadow passes.
+
+Use `setLOD('near' | 'mid' | 'far' | 'auto')` to compare levels and `setDebug('coverage' | 'moisture' | 'none')` for field inspection. Read `stats` after `update(camera)` for the active level, triangles, draws, visible tufts, samples, area, coverage and buffer updates. `thickness` scales relief and `textureScale` sets the repeating print size in meters (0.175). Surfaces receive shadows by default. Enable `castShadow` for close studies.
+
+```js
+import { createSurfaceField, getSurfaceData, getPlantMap } from 'weedsjs/geometry'
+
+const field = createSurfaceField({ geometry, seed: 713, spacing: 0.04, coverage: 0 })
+field.paint([0, 0, 0], { faceIndex: 0, radius: 0.2, species: 'cushionMoss' })
+field.advance(1.2)
+const patch = getSurfaceData(field, { lod: 'near', maxTufts: 900 })
+const print = getPlantMap('surface')
+```
+
+This path needs no graphics device. `field.paint` uses coordinates in the sampling frame. Supply a `matrix` when the source geometry needs a transform. The default is identity. Pass an existing field to `createSurfaceCover({ surface, field })` to display the same samples. Use the same triangle order for picking.
+
+`getSurfaceData` defaults to `mid`. The returned `index`, `attributes` and `components` describe one indexed layer. Positions and normals describe the visible mat. `root` and `baseNormal` anchor it to the host. Colors are linear RGB. `layer` stores visible mass, moisture, crust fraction and velvet response. Use mass as an edge mask with a cutoff around 0.2. The optional repeating RGBA print holds rosettes, crust plates and two signed slope channels centered at byte 128. Project it in the sampling frame for a stable pattern without UVs.
+
+Each near entry in `patch.tufts` has `species`, `scientificName`, `nameScope`, a local indexed template, a count, column-major instance matrices and linear RGB multipliers. To inspect a covered sample at any detail level, cache `const profiles = Object.values(surfaceProfiles)` once and read `profiles[field.species[i]].scientificName` where `field.amount[i] > 0`. The returned arrays belong to the caller. They can be transferred from a worker without detaching the live field.
 
 ## Scene setup
 

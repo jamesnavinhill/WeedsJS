@@ -1,3 +1,4 @@
+import {namedProfiles} from './taxonomy.js'
 // The pitch is the footprint of one visible shoot group, in local metres.
 // Fine leaflets disappear before their rachis, the main crown and its fruit.
 export function floweringCrop(label,height,rowSpacing,spacing,rootGap,flex,detail,mid,
@@ -7,7 +8,7 @@ export function floweringCrop(label,height,rowSpacing,spacing,rootGap,flex,detai
     earth:0x493620,branched:true,blooms:true,annual,dormant:!annual})
 }
 
-export const pulseProfiles=Object.freeze({
+export const pulseProfiles=namedProfiles({
   fieldBean:floweringCrop('Field bean',1.04,.38,.178,.073,.267,2.18,5.66,0x457649,0x997743,0xf7eed3,.49,.39),
   pea:floweringCrop('Field pea',.73,.28,.158,.059,.325,1.9,4.35,0x5c8d54,0xb49958,0xffedde,.64,.31),
   lentil:floweringCrop('Lentil',.402,.229,.131,.04,.392,1.2,3.81,0x628941,0xb79155,0xdedaff,.91,.26,.21),

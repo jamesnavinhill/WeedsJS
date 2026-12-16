@@ -1,4 +1,5 @@
 import {kitchenProfiles} from './kitchen.js'
+import {namedProfiles} from './taxonomy.js'
 import {greenProfiles} from './greens.js'
 
 // Dimensions are in local meters. The spacing is a candidate pitch before
@@ -20,7 +21,7 @@ function edible(label,group,height,pitch,gap,flex,detail,mid,green,ripe,traits={
       leafLoad:.22,fruitGloss:.38,...traits})
 }
 
-export const produceProfiles=Object.freeze({
+export const produceProfiles=namedProfiles({
   ...kitchenProfiles(edible),...greenProfiles(edible),
   tomato:edible('Tomato','vegetables',1.22,.91,.53,.144,3.08,7.36,0x458139,0x9b8a43,
     {fruitGloss:.72}),
@@ -50,7 +51,7 @@ export const produceProfiles=Object.freeze({
     {evergreen:true,fruitGloss:.62})
 })
 
-export const wildPlantProfiles=Object.freeze({
+export const wildPlantProfiles=namedProfiles({
   ...produceProfiles,
   whiteWaterLily:profile('White water lily','pond',.115,.94,.783,.034,3.8,8.6,0x346536,0x856332,true,
     {floating:true,pads:true,lily:true,spread:.047,floor:.92,thin:.036,retention:.96}),
@@ -130,7 +131,7 @@ export const wildPlantProfiles=Object.freeze({
   yellowIris:profile('Yellow flag iris','water',.91,.331,.13,.224,2.85,6.4,0x517942,0xaaa654,true)
 })
 
-export const climberProfiles=Object.freeze({
+export const climberProfiles=namedProfiles({
   ivy:Object.freeze({label:'Ivy',height:2.1,internode:.078,leaf:.116,girth:.0095,fan:.64,attachment:'rootlets',standAt:11.5,
     green:0x18482d,tips:0x86b845,ripe:0x316039,detail:2.2,mid:5.7}),
   virginiaCreeper:Object.freeze({label:'Virginia creeper',height:2.38,internode:.121,leaf:.155,girth:.008,fan:.78,attachment:'pads',standAt:12.8,

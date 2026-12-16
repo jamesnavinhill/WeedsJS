@@ -1,7 +1,8 @@
 import {finite,positive,cellSeed} from './seed.js'
+import {namedProfiles} from './taxonomy.js'
 import {surfaceReader} from './surface.js'
 
-export const hedgeProfiles=Object.freeze({
+export const hedgeProfiles=namedProfiles({
   boxHedge:Object.freeze({label:'Box hedge',height:.54,width:.51,green:0x426326,tips:0x88aa42,
     shade:0x1e391b,detail:3.1,mid:7.8,standAt:14,evergreen:true}),
   yewHedge:Object.freeze({label:'Yew hedge',height:1.55,width:.76,green:0x215136,tips:0x67934a,
