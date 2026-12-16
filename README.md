@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/plants.html">Plant library</a> ·
+  <a href="https://maxliebscher.github.io/WeedsJS/contact.html">Contact lab</a> ·
   <a href="#central-european-fields">Fields</a> ·
   <a href="#harvest">Harvest</a> ·
   <a href="#quick-start">Quick start</a> ·
@@ -166,9 +167,17 @@ Open any scene below. Drag to look around, walk with **WASD** and use **Tune** t
 
 [![Wild meadow, painterly grass and clipped lawn in the same daylight](docs/media/grass.webp)](https://maxliebscher.github.io/WeedsJS/?grass&light=noon)
 
-Compare [Wild Meadow, Painterly and Lawn](https://maxliebscher.github.io/WeedsJS/?grass&light=noon) in the same wind. Switch clumping off to see how patches form. [Mow a strip](https://maxliebscher.github.io/WeedsJS/?strip&look=0&view=far&tune=growth) and press **Regrow** to watch the cut recover. In a game, pass a moving contact point to bend the grass underfoot.
+Compare [Wild Meadow, Painterly and Lawn](https://maxliebscher.github.io/WeedsJS/?grass&light=noon) in the same wind. Switch clumping off to see how patches form. [Mow a strip](https://maxliebscher.github.io/WeedsJS/?strip&look=0&view=far&tune=growth) and press **Regrow** to watch the cut recover. In a game, share a moving [contact controller](docs/API.md#plant-contact) across fields.
 
 Earlier loops · [Fields and vineyards](https://raw.githubusercontent.com/maxliebscher/WeedsJS/538864c34746df720b21ff773b566e55bbe3af21/docs/media/field-loop.gif) · [Wild plants](https://raw.githubusercontent.com/maxliebscher/WeedsJS/5c34b7bf8db015abe195578842bc20dd0d61504c/docs/media/field-loop.gif) · [Seasons and ponds](https://raw.githubusercontent.com/maxliebscher/WeedsJS/d40ddaefdb1b8bb441c15f69464d3d7b088149a0/docs/media/field-loop.gif) · [Formal gardens](https://raw.githubusercontent.com/maxliebscher/WeedsJS/6abe8ba78da4c17e71bfe03779187a2cdeae89f4/docs/media/field-loop.gif) · [Primeval woodland](https://raw.githubusercontent.com/maxliebscher/WeedsJS/704aac7d9fa04771bf28b0c0fba6de7f88a00934/docs/media/field-loop.gif) · [First harvest](https://raw.githubusercontent.com/maxliebscher/WeedsJS/24f3136e7ec26aeda6a10430afa7da042ab62f37/docs/media/field-loop.gif)
+
+## Walking through a field
+
+[![The same maize row with point contact and a swept capsule, above an X-ray of the leaves inside each body](docs/media/contact.webp)](https://maxliebscher.github.io/WeedsJS/contact.html?plant=maize)
+
+In the [contact lab](https://maxliebscher.github.io/WeedsJS/contact.html), pause and drag a walker through maize. Switch on **X-ray** to see where leaves enter the body. Try [two walkers on a slope](https://maxliebscher.github.io/WeedsJS/contact.html?motion=slope) or [a close pair of tobacco plants](https://maxliebscher.github.io/WeedsJS/contact.html?motion=leaves&plant=tobacco).
+
+The [contact API](docs/API.md#plant-contact) supports up to four nearby bodies, static obstacles and optional leaf spacing for close shots. Each feature is opt-in.
 
 ## Quick start
 
@@ -208,13 +217,14 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html` and the light study at `/example.html`. **High** caps rendering at 60 FPS and **Eco** at 30. Add `?gl` to try the WebGL 2 fallback.
+Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the contact lab at `/contact.html` and the light study at `/example.html`. **High** caps rendering at 60 FPS and **Eco** at 30. Add `?gl` to try the WebGL 2 fallback.
 
 | Command | Result |
 | --- | --- |
 | `npm test` | Tests placement, growth, weather, detail levels and buffer reuse. |
-| `npm run build` | Writes three standalone pages to `dist/`. Keep them together for offline navigation. |
+| `npm run build` | Writes four standalone pages to `dist/`. Keep them together for offline navigation. |
 | `npm run check` | Exercises both backends in Chrome after building. Requires WebGPU. |
+| `npm run check:contacts` | Checks body penetration, leaf spacing and a field walk on both backends. |
 | `npm run check:plants` | Tests all 161 entries, 29 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
 | `npm run motion` | Samples brightness changes in moving grass after building. Add `-- --crops=3` for the third field comparison or `-- --crops=1 --wet` for wet crops. Requires Chrome with WebGPU. |
 

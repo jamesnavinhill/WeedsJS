@@ -1,4 +1,7 @@
 import * as T from 'three/webgpu'
+import {contactPose} from './contact-node.js'
+export {createPlantContacts} from './contacts.js'
+export {createObstacleMask} from './surface.js'
 import {surfaceReader} from './surface.js'
 import {
   attribute, uniform, vec2, vec3, vec4, float, mix, sin, cos, smoothstep,
@@ -249,6 +252,10 @@ function bladeMaterial(style, profile, u, distance){
   // Both corners of a ribbon touch the sampled plane on sloping terrain.
   const rise=dot(foot.add(edgeOffset.mul(float(1).sub(t))),slope)
   mat.positionNode=vec3(xz.x,root.y.sub(burial).add(rise).add(arc),xz.y)
+  if(u.contacts){
+    const span=root.w.mul(u.height).mul(1.27+.34*profile.heightVariation).add(.13+profile.width*1.7)
+    mat.positionNode=contactPose(u.contacts,mat.positionNode,root,slope,span)
+  }
   const face=vec2(across.y,across.x.negate())
   const edge=across.mul(side.mul(art?.14:.29))
   const normalXZ=face.mul(cos(angle).mul(.32)).add(edge).sub(dir.mul(sin(angle).mul(.21)))

@@ -25,6 +25,51 @@ export function surfaceReader(surfaceAt){
   }
 }
 
+// Index local obstacle footprints once. The result can be spread directly
+// into the options of a sown field. Very large discs stay in a fallback list
+// instead of filling an unbounded number of cells.
+export function createObstacleMask(discs,{clearance=0,reach=clearance,cellSize=1}={}){
+  positive(cellSize,'cellSize')
+  if(finite(clearance,'clearance')<0||finite(reach,'reach')<0)throw new RangeError('Margins must be nonnegative')
+  const rows=new Map(),large=[]
+  const cell=p=>Math.floor(p/cellSize)
+  for(const {x,z,radius} of discs){
+    finite(x,'obstacle.x');finite(z,'obstacle.z')
+    if(finite(radius,'obstacle.radius')<0)throw new RangeError('Obstacle radius must be nonnegative')
+    const r=radius+Math.max(clearance,reach)
+    const disc={x,z,radius,core:(radius+clearance)**2,outer:r*r}
+    const left=cell(x-r),right=cell(x+r),back=cell(z-r),front=cell(z+r)
+    if(![left,right,back,front].every(Number.isSafeInteger)||(right-left+1)*(front-back+1)>512){
+      large.push(disc)
+      continue
+    }
+    for(let j=back;j<=front;j++){
+      let row=rows.get(j)
+      if(!row)rows.set(j,row=new Map())
+      for(let i=left;i<=right;i++){
+        let bucket=row.get(i)
+        if(!bucket)row.set(i,bucket=[])
+        bucket.push(disc)
+      }
+    }
+  }
+  function limit(list,x,z,taper){
+    let scale=1
+    for(let i=0;i<list.length;i++){
+      const d=list[i],squared=(x-d.x)**2+(z-d.z)**2
+      if(squared<d.core)return 0
+      if(taper&&squared<d.outer)scale=Math.min(scale,(Math.sqrt(squared)-d.radius)/reach)
+    }
+    return scale
+  }
+  function sample(x,z,taper){
+    const bucket=rows.get(cell(z))?.get(cell(x))
+    const local=bucket?limit(bucket,x,z,taper):1
+    return large.length&&local?Math.min(local,limit(large,x,z,taper)):local
+  }
+  return {densityAt:(x,z)=>sample(x,z,false),heightScaleAt:(x,z)=>sample(x,z,true)}
+}
+
 // Fixed placements keep their own harvest state. Copy the amounts so
 // runtime edits never mutate the host's planting plan.
 export function fruitAmounts(roots){

@@ -2,7 +2,7 @@
 
 [Field lab](https://maxliebscher.github.io/WeedsJS/) · [Plant library](https://maxliebscher.github.io/WeedsJS/plants.html) · [Quick start](../README.md#quick-start) · [Light study](https://maxliebscher.github.io/WeedsJS/example.html)
 
-[Plants](#individual-plant-geometry) · [Harvest](#harvest) · [Terrain](#terrain-and-fixed-roots) · [Woodland](#primeval-woodland) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Performance](#costs-and-limits)
+[Plants](#individual-plant-geometry) · [Harvest](#harvest) · [Terrain](#terrain-and-fixed-roots) · [Woodland](#primeval-woodland) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Contact](#plant-contact) · [Performance](#costs-and-limits)
 
 [Individual geometry](#individual-plant-geometry) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Wall plants](#wall-plants)
 
@@ -905,7 +905,7 @@ grass.update(camera, seconds, wind, {
 })
 ```
 
-Pass absolute elapsed seconds. A numeric wind value of zero freezes wind. Contact is optional, instantaneous and local to one actor. Fade strength back to zero for recovery.
+Pass absolute elapsed seconds. A numeric wind value of zero freezes wind. The optional fourth argument applies instantaneous point pressure from one actor. Fade strength back to zero for recovery. For moving bodies, see [Plant contact](#plant-contact).
 
 For a worn footpath, use your path’s signed distance in meters. Positive values are outside the path. Density fills in first, then blade length rises gradually over a wider shoulder.
 
@@ -920,6 +920,70 @@ const verge = createGrass({
 ```
 
 To match distant ground, optionally assign `groundMaterial.colorNode = grass.groundColorNode(positionLocal.xz)` with `positionLocal` from `three/tsl`. This evaluates the palette at terrain vertices. Use a tessellated mesh whose geometry is already in field XZ coordinates. Blend the result through your own ground mask to preserve paths and other materials. The field never creates or replaces your terrain.
+
+## Plant contact
+
+In the [contact lab](https://maxliebscher.github.io/WeedsJS/contact.html), pause and drag across a row. **X-ray** highlights visible plant fragments more than 5 mm inside the current body. **Leaf pair** uses a separate color for each plant. **Walk in field** opens the selected crop or grass with WASD contact enabled.
+
+### Moving bodies
+
+`createPlantContacts` shares up to four nearby upright capsules across grass, crops, wild plants, mixed fields and biomes. Set the capacity to the number you actually need. Omit `contacts` to leave the entire capsule calculation out of the shader.
+
+```js
+import { createGrass, createCrop, createPlantContacts } from 'weedsjs'
+
+const contacts = createPlantContacts({ capacity: 2 })
+const meadow = createGrass({ contacts, style: 'meadow', extent: 4 })
+const row = createCrop({ contacts, species: 'maize', extent: 4 })
+row.group.position.x = 8
+scene.add(meadow.group, row.group)
+
+const actors = [
+  { id: 'walker', x: 3.8, y: 0, z: 0, radius: 0.3, height: 1.7 },
+  { id: 'ball', x: 4.5, y: 0, z: 0.8, radius: 0.4, height: 0.8 }
+]
+
+function step(dt, seconds) {
+  // Update actor coordinates from the host, then advance once per tick.
+  contacts.advance(dt, actors)
+  meadow.update(camera, seconds, 0.6)
+  row.update(camera, seconds, 0.6)
+}
+```
+
+All actor positions and dimensions use world meters. Supply the lowest point of the body at `x, y, z`. The default radius is 0.3 m. Height defaults to 1.7 m including both rounded ends. A height of twice the radius makes a sphere. On slopes, if `y` is the terrain height under the body axis, also pass its upward world `normal` as a vector or array. This lifts the foot to touch the plane. Omit the normal if your character controller already placed the foot. Give the plants [`surfaceAt`](#terrain-and-fixed-roots) with the terrain's **local** heights and normals.
+
+| Setting | Default | Meaning |
+| --- | ---: | --- |
+| `capacity` | 1 | Fixed shader budget, 1–4. Select nearby bodies in the host. |
+| `recovery` | 0.13 | Trail decay time in seconds. Zero keeps only the last step. |
+| `maxTrail` | 1.05 | Limit in meters. A longer single step is retained. Zero disables sweeping. |
+| `teleportDistance` | 1.65 | Reset the trail on a larger step. |
+
+Pass a unique string or integer `id` per actor when capacity exceeds one. Enumeration order may change. Removing an actor removes its trail. Use `teleport: true` for one step after a warp. A gap above 0.16 s also resets motion. Use `advance(0, actors)` with unchanged positions to freeze the trail, or `clear()` to remove all actors. `count` and `sample(index, out)` expose the current body in ID order, including its trailing foot at `fromX, fromY, fromZ`.
+
+The vertex shader applies a common supporting plane to the vertices of each rooted plant after wind. Overlapping bodies can compress a stem toward its root. The trail is a straight segment. A supporting plane can bend leaves above a small body as well. Rigid supports, tied crops, windrows, floating plants and underground cutaways keep their existing behavior. The host still owns movement, blocking collisions and terrain. Baked geometry and CPU raycasts do not see these deformations.
+
+### Fixed obstacles
+
+`createObstacleMask` bins circular footprints once in field-local XZ. Spread the resulting callbacks into a sown field. The same helper is available from `weedsjs/geometry`.
+
+```js
+import { createGrass, createObstacleMask } from 'weedsjs'
+
+const mask = createObstacleMask([{ x: -1, z: 3, radius: 0.42 }], {
+  clearance: 0.08, reach: 0.6, cellSize: 1
+})
+const verge = createGrass({ ...mask, style: 'meadow' })
+```
+
+`densityAt` rejects roots inside the disc plus `clearance` (default 0). `heightScaleAt` tapers plants to full size at `reach` from the disc edge (default `clearance`). Allow room for mature leaves and wind. Multiply each callback by any existing host mask. Fixed `roots` remain authored placements. Rebuild the mask and field after moving a static object.
+
+### Close leaf pairs
+
+Use `createCrop({ species: 'tobacco', leafSeparation: true })` for a low camera in a broad-leaved row. This also works for fixed roots, planted beds, wild plants and understory. Each species uses its own neighbors. Grass, cereal profiles, hay, reeds, flower mixes, floating plants and trained hops skip this step.
+
+The nearest two occupied sites guide a sideways curl at the leaf tips. The search runs at layout creation or on entering a different 2.5 m tile. The closest detail tiers add four floats per instance. The effect fades out within 1.4 local meters horizontally and by about 1.46 m of eye height above the root. Actor contact takes priority. Crossings with other leaves remain possible, especially with several neighbors, strong wind or a changing camera distance. The default is off.
 
 ## Growth and mowing
 

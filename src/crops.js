@@ -1,4 +1,8 @@
 import * as T from 'three/webgpu'
+import {pairLeaves,turnLeaves} from './leaf-spacing.js'
+import {contactPose} from './contact-node.js'
+export {createPlantContacts} from './contacts.js'
+export {createObstacleMask} from './surface.js'
 import {patternFor} from './cultivation.js'
 import {windrowProfile} from './field-specialties.js'
 import {standShape,standDistance} from './distance.js'
@@ -25,7 +29,7 @@ const rootGap={maize:.115,wheat:.017,barley:.019,rapeseed:.054,sunflower:.238,
   wildflowers:.044,hay:.032,reeds:.069,bramble:.22,nettle:.082,hollyhock:.22,sage:.118,
   potato:.173,beet:.15,rye:.021,oats:.025,flax:.025,buckwheat:.057}
 
-function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,standAt,band,underground,fixedDistance,pattern){
+function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,standAt,band,underground,fixedDistance,pattern,contactBounds,separate){
   const shoulder=profile.kitchen&&profile.harvest==='lift'
   const pick=profile.harvest==='pick',head=profile.harvest==='head'
   const nightshade=name==='tomato'||name==='bellPepper'
@@ -252,6 +256,8 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
     y.mul(float(1).sub(shorten)).sub(droop.mul(size).mul(profile.height).mul(stage)).add(lift)
   const m=new LeafMaterial({side:T.DoubleSide})
   m.positionNode=vec3(xz.x,root.y.add(vertical),xz.y)
+  if(separate)m.positionNode=turnLeaves(m.positionNode,root,range,u.eye,leaf,t,detail)
+  if(contactBounds)m.positionNode=contactPose(u.contacts,m.positionNode,root,onSlope?zone.zw:null,size,contactBounds)
 
   const slope=bend.mul(f.mul(1.45))
   let n=rotated.add(slope.mul(up))
@@ -552,7 +558,6 @@ function createStand(species,profile,options){
   const outer=(standAt+band)**2,inner=(standAt-band)**2
   const stagger=profile.habitat==='primeval'||profile.harvest?band*blendJitter:0
   const overlap=stagger?band*blendWidth+.001:band
-  const material=cropMaterial(species,profile,u,detail,mid,close,wide,options.prefilter!==false,!!surface&&!profile.floating,reduced?standAt:0,band,underground,amounts&&!lift?distance:0,pattern)
   const shapeSeed=(understory||fixed)&&profile.harvest?options.seed??0:0
   const templates=Array.from({length:3},(_,i)=>plantShape(species,i,shapeSeed,false,underground,tied))
   const silhouettes=reduced?templates.map((t,i)=>standShape(species,profile,t,i,shapeSeed,underground)):[]
@@ -591,6 +596,12 @@ function createStand(species,profile,options){
   bottom-=profile.height*.14
   if(surface&&!profile.floating){top+=radius*1.415;bottom-=radius*1.415}
   if(profile.drift)radius+=profile.drift
+  const contactBounds=u.contacts&&!profile.floating&&!profile.pole&&!tied&&!windrow&&!underground?
+    {radius,top,bottom,reach:Math.hypot(radius,Math.max(top,-bottom))}:null
+  const separate=options.leafSeparation===true&&!profile.cereal&&!profile.floating&&!windrow&&!tied&&!reeds&&!hay&&!flowers
+  const shade=pairs=>cropMaterial(species,profile,u,detail,mid,close,wide,options.prefilter!==false,
+    !!surface&&!profile.floating,reduced?standAt:0,band,underground,amounts&&!lift?distance:0,pattern,contactBounds,pairs)
+  const material=shade(false),closeMaterial=separate?shade(true):null
 
   // Gather visible stalks in fixed pages per silhouette and detail tier.
   // Wind, contact, light and growth never re-upload the instance stream.
@@ -610,6 +621,7 @@ function createStand(species,profile,options){
       fixed.reach=Math.max(fixed.reach,fixed.array[i+3])
     }
     pageSize=Math.min(2048,Math.max(1,...sizes))
+    if(separate)pairLeaves([fixed],stride,1.05)
     active.set('placed',fixed)
   }else pageSize=T.MathUtils.clamp(2**Math.ceil(Math.log2(area*3)),128,2048)
   function setRange(geometry,batch){
@@ -631,15 +643,18 @@ function createStand(species,profile,options){
     for(const [name,attr] of Object.entries(attributes))geometry.setAttribute(name,attr)
     geometry.setIndex(index)
     setRange(geometry,batch)
-    const data=new T.InstancedInterleavedBuffer(new Float32Array(pageSize*stride),stride)
+    const paired=separate&&batch.level>=2
+    const width=paired?stride+4:stride
+    const data=new T.InstancedInterleavedBuffer(new Float32Array(pageSize*width),width)
     data.setUsage(T.DynamicDrawUsage)
     for(const [i,name] of ['root','habit','zone'].entries()){
       geometry.setAttribute(name,new T.InterleavedBufferAttribute(data,4,i*4))
     }
     if(pattern)geometry.setAttribute('cultivation',new T.InterleavedBufferAttribute(data,4,12))
+    if(paired)geometry.setAttribute('leafPair',new T.InterleavedBufferAttribute(data,4,stride))
     geometry.boundingBox=new T.Box3()
     geometry.boundingSphere=new T.Sphere()
-    const mesh=new T.Mesh(geometry,material)
+    const mesh=new T.Mesh(geometry,paired?closeMaterial:material)
     mesh.raycast=()=>{}
     mesh.receiveShadow=receiveShadow
     mesh.castShadow=castShadow
@@ -655,10 +670,15 @@ function createStand(species,profile,options){
     batch.pool.push(page)
     return page
   }
-  function include(batch,array,k,scale){
+  function include(batch,slot,k,scale){
+    const array=slot.array
     const page=batch.pool[Math.floor(batch.used++/pageSize)]??allocate(batch)
-    const dst=page.data.array,j=stride*page.count++
+    const dst=page.data.array,j=page.data.stride*page.count++
     for(let i=0;i<stride;i++)dst[j+i]=array[k+i]
+    if(page.data.stride>stride){
+      const offset=k/stride*4
+      for(let i=0;i<4;i++)dst[j+stride+i]=slot.pairs?.[offset+i]??0
+    }
     if(amounts&&!lift)dst[j+9]=amounts[k/12]
     page.geometry.boundingBox.expandByPoint(probe.set(array[k],array[k+1],array[k+2]))
     page.scale=Math.max(scale,page.scale)
@@ -845,6 +865,15 @@ function createStand(species,profile,options){
         if(!current)active.set(key,slot)
       }
     }
+    if(separate){
+      // A one-tile border covers the 1.4 m fade and 1.05 m neighbour search.
+      const close=[]
+      for(const slot of active.values()){
+        if(Math.abs(slot.x-x)<=1&&Math.abs(slot.z-z)<=1)close.push(slot)
+        else slot.pairs=null
+      }
+      pairLeaves(close,stride,Math.min(1.05,2*Math.sqrt(row*pitch)),(x+.5)*side,(z+.5)*side,side*.5)
+    }
   }
   let remaining
   function update(camera,time,wind=.65,contact=null,debug=false){
@@ -895,11 +924,11 @@ function createStand(species,profile,options){
         const above=Math.max(0,eye.y-h-u.height.value)
         const range2=d2+above*above
         if(reduced&&range2>=inner){
-          if(range2>=outer){include(distant[id],array,k,size);continue}
+          if(range2>=outer){include(distant[id],slot,k,size);continue}
           // Skip the hidden half of a woodland pair once the fronds
           // have folded into their stems. Both draws still overlap.
           const center=standAt-(array[k+7]-.5)*stagger
-          if(range2>=(center-overlap)**2)include(distant[id],array,k,size)
+          if(range2>=(center-overlap)**2)include(distant[id],slot,k,size)
           if(range2>=(center+overlap)**2)continue
         }
         let level=range2<(detail+.002)**2?2:range2<(mid+.002)**2?1:0
@@ -907,7 +936,7 @@ function createStand(species,profile,options){
           const dy=eye.y-h-size*profile.height*focusHeight
           if(d2+dy*dy<(close+.002)**2)level=3
         }
-        include(variant[level],array,k,size)
+        include(variant[level],slot,k,size)
       }
     }
     for(const p of pages){
@@ -917,7 +946,7 @@ function createStand(species,profile,options){
       if(!count)continue
       expand(g.boundingBox,p.scale).getBoundingSphere(g.boundingSphere)
       data.clearUpdateRanges()
-      data.addUpdateRange(0,count*stride)
+      data.addUpdateRange(0,count*data.stride)
       data.needsUpdate=true
     }
     previous.copy(clip)
@@ -957,6 +986,7 @@ function createStand(species,profile,options){
       page.geometry.dispose()
     }
     material.dispose()
+    closeMaterial?.dispose()
     if(groundMap)releaseGroundDetail()
     groundMap=null
     active.clear()

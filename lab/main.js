@@ -2,7 +2,7 @@ import {cropSets,families} from './crop-sets.js'
 import * as T from 'three/webgpu'
 import {positionLocal} from 'three/tsl'
 import {labBackdrop} from './horizon.js'
-import {createGrass,createCrop,createHopYard,cropProfiles,createBiome,biomeProfiles,arableProfiles,vineyardProfile,vineyardLayout} from 'weedsjs'
+import {createGrass,createCrop,createPlantContacts,createHopYard,cropProfiles,createBiome,biomeProfiles,arableProfiles,vineyardProfile,vineyardLayout} from 'weedsjs'
 import {labHeight,flowerStrip,vineRows,locateEar,locateSunflower,locateBloom,observationRow} from './plots.js'
 import {createTuning} from './tuning.js'
 import {controls} from './controls.js'
@@ -14,6 +14,8 @@ const wide=query.has('wide')
 const heightAt=wide?(x,z)=>.60*Math.sin(.28*x+.125*z)+.27*Math.cos(.32*z-.16*x)
   -.0045*Math.max(0,Math.hypot(x,z)-36)**2:labHeight
 const bench=query.has('bench')
+const contacts=query.has('contacts')?createPlantContacts():null
+const walker=contacts?[{x:0,y:0,z:0,height:1.7,radius:.29,normal:new T.Vector3()}]:null
 const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:query.has('gl'),trackTimestamp:bench})
 let timingPending=false
 const canvas=renderer.domElement, data=canvas.dataset
@@ -66,6 +68,7 @@ narrow.addEventListener('change',()=>{
   if(view==='near'&&(species[solo]==='sunflower'||borderView())||closeVine())frameView(true)
 })
 function frameView(instant=false){
+  contacts?.clear()
   const near=view==='near',far=view==='far'
   const custom=(camera,target)=>nav.view({camera,target,duration:near?.56:.71},instant)
   if(wide&&far&&(collection==='margin'&&habitat!=='margin'||solo>=0))return custom([0,5.25,4.7],[.37,.55,-6.2])
@@ -269,7 +272,8 @@ function prepare(w,i){
   w.horizonTest=horizonTest
   w.dayShade=quality===1&&(collection==='crops'&&['vineyard','potato','beet','sunflower','maize'].includes(species[i])||
     collection==='margin'&&borderView())
-  const options={heightAt,quality,seed,castShadow:w.dayShade,...tuning.placement(i)}
+  const options={heightAt,quality,seed,contacts,castShadow:w.dayShade,...tuning.placement(i)}
+  if(query.has('leaves')&&collection==='crops'&&['maize','tobacco'].includes(species[i]))options.leafSeparation=true
   if(collection==='crops'&&options.cultivation==='tramlines'&&!horizonTest)options.extent=10.6
   if(horizonTest)Object.assign(options,{extent:512,distance:52})
   if(collection==='crops'&&species[i]==='maize'){
@@ -411,15 +415,28 @@ function draw(now){
   const dt=Math.min(.05,gap*.001), moving=nav.update(dt)
   if(!paused) time+=dt
   else data.singleFrames++
-  press=nav.walking&&camera.position.y-heightAt(camera.position.x,camera.position.z)<1.8?1:Math.max(0,press-dt*1.7)
-  const contact={x:camera.position.x,z:camera.position.z,strength:press}
+  const {x,y,z}=camera.position,ground=heightAt(x,z),level=y-ground
+  press=nav.walking&&level<1.8?1:Math.max(0,press-dt*1.7)
+  const contact={x,z,strength:press}
+  if(contacts){
+    // Keep the walker's space while standing still. Selecting a camera
+    // preset returns to an unoccupied plot for inspection.
+    if((nav.walking||contacts.count)&&level<1.8){
+      const actor=walker[0]
+      if(!contacts.count||actor.x!==x||actor.z!==z){
+        actor.normal.set(ground-heightAt(x+.01,z),.01,ground-heightAt(x,z+.01))
+      }
+      actor.x=x;actor.y=ground;actor.z=z
+      actor.height=Math.max(.6,level+.12)
+      contacts.advance(dt,walker)
+    }else if(contacts.count)contacts.clear()
+  }
   const changing=tuning.update(dt,paused)
   renderer.setScissorTest(false)
   renderer.clear()
   renderer.setScissorTest(true)
   renderer.info.reset()
   const started=bench?performance.now():0
-  const level=camera.position.y-heightAt(camera.position.x,camera.position.z)
   const close=T.MathUtils.clamp((1.05-level)/.51,0,1)
   for(const [i,w] of worlds.entries()){
     if(!w.rect)continue

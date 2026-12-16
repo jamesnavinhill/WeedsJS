@@ -1,3 +1,5 @@
+export {createPlantContacts} from './contacts.js'
+export {createObstacleMask} from './surface.js'
 export {createGrass,createGrassWind,grassProfiles,random} from './grass.js'
 export {createCrop,createWildflowers,createTallGrass,createUnderstory,createWildPlant,wildPlantProfiles,cropProfiles,tallGrassProfiles,understoryProfiles} from './crops.js'
 export {plantCatalog,plantSeasons,getBedPlan,getStandData,createStandGeometry,getPlantData,getPlantTemplate,createPlantGeometry,getPlantMap} from './geometry.js'

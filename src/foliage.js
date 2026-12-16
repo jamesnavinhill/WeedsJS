@@ -5,6 +5,7 @@ import {
 } from 'three/tsl'
 
 import {random,finite,positive,unit} from './seed.js'
+import {contactUniforms} from './contact-node.js'
 import {seasonName,seasonalDrying} from './seasons.js'
 export {random,cellSeed,finite,positive,unit} from './seed.js'
 
@@ -71,11 +72,13 @@ export function fieldState(group,windDirection,height,conditions={}){
   const localContact=new T.Vector3(), localWind=new T.Vector3()
   const defaultDirection=direction.clone()
   const inverse=new T.Matrix4()
+  if(conditions.contacts!=null)u.contacts=contactUniforms(conditions.contacts,inverse)
   function update(camera,time,wind=.65,contact=null,debug=false){
     const eye=u.eye.value
     camera.getWorldPosition(eye)
     group.updateWorldMatrix(true,false)
     inverse.copy(group.matrixWorld).invert()
+    if(u.contacts)u.contacts.update(group.matrixWorld)
     eye.applyMatrix4(inverse)
     u.time.value=finite(time,'time')
     // A scalar follows the field's own bearing. A vector is horizontal

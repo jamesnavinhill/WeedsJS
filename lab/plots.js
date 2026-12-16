@@ -8,11 +8,11 @@ export const labHeight=(x,z)=>.19*Math.sin(.63*x+.26*z)+.115*Math.sin(z*.84)+.06
 // The lab reuses a single terrain. Replace edgeAt with a signed distance
 // from a project's path or parcel, and moistureAt with its own soil map.
 export function flowerStrip({width=2.8,moisture=.43,disturbance=.56,density=1,variation=1,
-  windExposureAt,seed=713,heightAt,quality=1,distance=22,extent=18}={}){
+  windExposureAt,seed=713,heightAt,quality=1,distance=22,extent=18,contacts}={}){
 
   const edgeAt=(x,z)=>x+1.6-.62*Math.sin(z*.59+.65)-.72*Math.sin(z*.27-.35)
   const profile=createMarginProfile({seed,width,edgeAt,moisture,disturbance})
-  const options={seed,heightAt,quality,windExposureAt,distance,extent}
+  const options={seed,heightAt,quality,windExposureAt,distance,extent,contacts}
   // The opposite shoulder stays meadow as the planted margin changes width.
   const grass=createGrass({...options,style:'meadow',density:.92,seedHeads:.048,
     heightVariation:.4*variation,
@@ -53,7 +53,7 @@ export function vineRows(options={}){
   const {seed=713,heightAt,quality=1,windExposureAt,distance,extent}=options
   const row=options.rowSpacing??(options.training==='lyre'?vineyardProfile.lyreRowSpacing:vineyardProfile.rowSpacing)
   const vines=createVineyard(options)
-  const cover=createBiome({biome:'tracks',rowSpacing:row,alleys:options.alleys??'alternate',seed,heightAt,quality,windExposureAt,distance,extent,
+  const cover=createBiome({biome:'tracks',contacts:options.contacts,rowSpacing:row,alleys:options.alleys??'alternate',seed,heightAt,quality,windExposureAt,distance,extent,
     disturbance:options.wear??.78,flowers:.68,moisture:.43})
   let dormant=false
   const group=new T.Group()
