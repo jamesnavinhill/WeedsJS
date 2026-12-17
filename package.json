@@ -1,6 +1,6 @@
 {
   "name": "weedsjs",
-  "version": "0.24.0",
+  "version": "0.24.1",
   "description": "Procedural grass, crops, vineyards, gardens and woodland for Three.js and WebGPU.",
   "license": "MIT",
   "type": "module",

@@ -268,18 +268,40 @@ function arrowhead(b,rng,h,v){
     const p=step(root,d,spread,height)
     b.stalk([root,step(root,d,spread*.41,height*.59),p],[.005,.004,.0028],stem,level,3)
     const rise=up.clone().addScaledVector(d,.37+.86*rng()).normalize()
-    const normal=d.clone().multiplyScalar(-1).addScaledVector(up,.77).normalize()
+    const normal=side.clone().cross(rise).normalize()
     const scale=.79+.35*rng(),mat=greens[i%3]
+    // Both halves share the same curved spine. The petiole is the origin
+    // of the wind and wetness weight, including for the two backward lobes.
+    function sample(x,y){
+      const curl=Math.max(0,(y-.14)/.103)
+      const lift=.011*Math.sin(13*y)-.024*curl*curl-.32*Math.abs(x)
+      const slope=.143*Math.cos(13*y)-.048/.103*curl
+      const q=p.clone().addScaledVector(rise,scale*y).addScaledVector(side,scale*x)
+        .addScaledVector(normal,scale*lift)
+      const face=normal.clone().addScaledVector(side,.36*Math.sign(x)).addScaledVector(rise,-slope).normalize()
+      const t=Math.hypot(x,y)/.243
+      return b.point(q,face,mat,t,x/.077,.94+.43*y-1.6*Math.abs(x),p,level,-.2)
+    }
+    const base=sample(0,0),rib=sample(0,.048),neck=sample(0,.148)
+    const bend=level===2?sample(0,.208):null,apex=sample(0,.243)
     for(const s of [-1,1]){
-      const points=[[0,0],[.061,-.14],[.074,-.039],[.077,.018],[.045,.102],[.0,.243]]
-      const k=b.point(p.clone().addScaledVector(rise,.035),normal,mat,.44,0,1.14,p,level,-.2)
-      for(const [x,y] of points){
-        const q=p.clone().addScaledVector(rise,scale*y).addScaledVector(side,s*x*scale)
-          .addScaledVector(normal,-x*.32+.011*Math.sin(y*18))
-        const face=normal.clone().addScaledVector(side,s*.47).addScaledVector(rise,y).normalize()
-        b.point(q,face,mat,.33+2.57*y,x*s/.077,.84+.57*y,p,level,-.2)
-      }
-      b.fan(k,points.length,level)
+      const lobe=sample(s*.061,-.14),heel=sample(s*.074,-.039)
+      const shoulder=sample(s*.069,.056),edge=sample(s*.031,.148)
+      b.triangle(base,lobe,heel,level)
+      b.triangle(base,heel,rib,level)
+      if(level){
+        const wing=sample(s*.077,.013)
+        b.triangle(rib,heel,wing,level)
+        b.triangle(rib,wing,shoulder,level)
+      }else b.triangle(rib,heel,shoulder,level)
+      b.triangle(rib,shoulder,neck,level)
+      b.triangle(neck,shoulder,edge,level)
+      if(level===2){
+        const tip=sample(s*.010,.208)
+        b.triangle(neck,edge,bend,level)
+        b.triangle(bend,edge,tip,level)
+        b.triangle(bend,tip,apex,level)
+      }else b.triangle(neck,edge,apex,level)
     }
     b.attach(stamp,level,root)
   }

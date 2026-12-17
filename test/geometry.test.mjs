@@ -142,6 +142,45 @@ test('all 164 entries expose independent, finite and indexed detail levels',()=>
   }
 })
 
+test('arrowhead leaves share one curved midrib and stay attached at the petiole',()=>{
+  for(let variant=0;variant<3;variant++){
+    const {attributes:{position:p,organ,hinge},index,ranges}=getPlantTemplate('arrowhead',{variant})
+    const point=(a,i)=>[a.getX(i),a.getY(i),a.getZ(i)].join(',')
+    const faces=new Set(),ridge=new Map(),roots=new Set()
+    let start=0
+    for(const [level,count] of ranges.entries()){
+      for(let j=start;j<count;j+=3){
+        if(organ.getX(index.getX(j))!==1)continue
+        const ids=Array.from(index.array.subarray(j,j+3))
+        const face=ids.map(i=>point(p,i)).sort().join(';')
+        assert.ok(!faces.has(face),'coincident leaf triangles')
+        faces.add(face)
+        const side=Math.sign(ids.map(i=>organ.getZ(i)).find(x=>x!==0))
+        assert.ok(side)
+        for(const i of ids){
+          const edge=organ.getZ(i)
+          assert.ok(edge*side>=0,'a triangle crosses the midrib')
+          if(edge!==0)continue
+          const key=point(p,i)
+          if(!ridge.has(key))ridge.set(key,{i,sides:new Set()})
+          const v=ridge.get(key)
+          assert.equal(v.i,i,'both halves must use the same vertex')
+          v.sides.add(side)
+          if(key===point(hinge,i)){
+            assert.equal(organ.getY(i),0,'petiole cannot droop away from its stalk')
+            roots.add(i)
+          }
+        }
+      }
+      assert.equal(roots.size,[4,8,10][level])
+      assert.ok(ridge.size>=4*roots.size)
+      for(const v of ridge.values())assert.equal(v.sides.size,2)
+      start=count
+    }
+    assert.ok(getPlantData('arrowhead',{variant,lod:'stand'}).index.length<=60*3)
+  }
+})
+
 test('lily pads retain their open seam and waterline when reduced to the stand mesh',()=>{
   for(const name of ['whiteWaterLily','yellowPondLily'])for(let variant=0;variant<3;variant++){
     const inspect=lod=>{
