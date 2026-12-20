@@ -76,7 +76,7 @@ const { scientificName, nameScope } = plantTaxa.ivy  // Hedera helix, species
 const reference = plantTaxa.cushionMoss            // Leucobryum glaucum, reference
 ```
 
-Both `weedsjs` and `weedsjs/geometry` export the read-only `plantTaxa` map. It covers the 172 entries in `plantCatalog` and the six presets in `surfaceProfiles`. The two fields also appear on each profile, plant template, plant or stand data object, and the `userData` of baked geometries. In mixed flower and reed stands, inspect each mesh. For surface cover, inspect the individual tuft batches in `getSurfaceData(...).tufts`. A mixed layer has no single scientific name.
+Both `weedsjs` and `weedsjs/geometry` export the read-only `plantTaxa` map. It covers the 174 entries in `plantCatalog` and the six presets in `surfaceProfiles`. The two fields also appear on each profile, plant template, plant or stand data object, and the `userData` of baked geometries. In mixed flower and reed stands, inspect each mesh. For surface cover, inspect the individual tuft batches in `getSurfaceData(...).tufts`. A mixed layer has no single scientific name.
 
 | `nameScope` | What the name describes |
 | --- | --- |
@@ -474,7 +474,9 @@ pond.update(camera, seconds, 0.4)
 
 [Explore the lagoon](https://maxliebscher.github.io/WeedsJS/plants.html?site=lagoon). Turtle grass weaves through colonies of feather algae, amber fans, segmented sea cactus, red ogo and blue forkweed. These are stylized forms with deliberately broad tips. The shapes draw on the [Florida Museum's seagrass profiles](https://www.floridamuseum.ufl.edu/southflorida/habitats/seagrasses/species/) and the [Smithsonian field plates for Caribbean algae](https://striresearch.si.edu/taxonomy-training/wp-content/uploads/sites/31/2020/03/PASI_platessmall_2009.pdf#page=43).
 
-[Explore the reef garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef). Replace `biome: 'lagoon'` with `biome: 'reef'` to grow overlapping crimson fans and violet sprays in colonies. Plants tend to be taller in the center of each colony. The two new forms use [*Peyssonnelia squamaria*](https://litoraldegranada.ugr.es/el-litoral/el-litoral-sumergido/flora/macroalgas/algas-rojas/peyssonnelia-squamaria/) and [*Corallina officinalis*](https://www.marlin.ac.uk/species/detail/1364/1000) as shape references. Both represent stylized red algae. Their colors and sizes are exaggerated for visibility through moving water.
+[Explore the reef garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef). Replace `biome: 'lagoon'` with `biome: 'reef'` to grow overlapping crimson fans and violet sprays in colonies. Plants tend to be taller in the center of each colony. The two forms use [*Peyssonnelia squamaria*](https://litoraldegranada.ugr.es/el-litoral/el-litoral-sumergido/flora/macroalgas/algas-rojas/peyssonnelia-squamaria/) and [*Corallina officinalis*](https://www.marlin.ac.uk/species/detail/1364/1000) as shape references. Both represent stylized red algae. Their colors and sizes are exaggerated for visibility through moving water.
+
+Two additional meshes fit the same sites. The [cushion sponge](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=cushionSponge) draws its low lobes and openings from [*Haliclona viscosa*](https://habitas.org/mbdp/sponge_guide/sponges.php?item=C8650). A sponge is an animal. It shares the submerged geometry interface with the algae and has very little flex. The [antler alga](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=antlerAlga) draws on [*Galaxaura rugosa*](https://striresearch.si.edu/taxonomy-training/wp-content/uploads/sites/31/2020/03/algal_booksmall.pdf#page=21). Its close mesh joins the arms at each fork. Both are stylized references. The default reef plan keeps its original six species.
 
 ```js
 import { createBiome } from 'weedsjs'
@@ -505,8 +507,19 @@ const { roots } = getLagoonPlan(options)
 const patch = getStandData('turtleGrass', { roots: roots.turtleGrass, lod: 'stand' })
 const fan = getPlantData('scrollAlga', { variant: 1, lod: 'near' })
 
-const reef = getLagoonPlan({ ...options, biome: 'reef' })
-const roses = getStandData('reefRose', { roots: reef.roots.reefRose, lod: 'stand' })
+const reef = getLagoonPlan({
+  ...options, biome: 'reef',
+  heightAt: (x, z) => -0.84 + 0.54 * Math.sin(x + 0.28 * z)
+})
+// Reuse the red colony sites once each, selecting by depth below the surface.
+const shelf = [], slope = []
+for (const root of reef.roots.reefRose) {
+  const depth = reef.waterLevel - root.y
+  if (depth < 0.6) shelf.push(root)
+  else slope.push(root)
+}
+const sponges = getStandData('cushionSponge', { roots: shelf, lod: 'stand' })
+const antlers = getStandData('antlerAlga', { roots: slope, lod: 'stand' })
 ```
 
 | ID | Form | Near | Mid | Far | Stand |
@@ -519,6 +532,8 @@ const roses = getStandData('reefRose', { roots: reef.roots.reefRose, lod: 'stand
 | `blueFork` | *Dictyota* | 856 | 256 | 88 | 36 |
 | `reefRose` | *Peyssonnelia squamaria* | 1120 | 216 | 96 | 40 |
 | `coralWeed` | *Corallina officinalis* | 1123 | 154 | 96 | 42 |
+| `cushionSponge` | *Haliclona viscosa* | 1035 | 219 | 84 | 36 |
+| `antlerAlga` | *Galaxaura rugosa* | 1056 | 211 | 115 | 40 |
 
 Counts are triangles per rooted clump at full growth, seed 0, variant 0. Both habitats in the lab keep all four levels. Hosts can pick a subset for a smaller bake.
 

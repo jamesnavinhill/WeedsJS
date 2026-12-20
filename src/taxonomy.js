@@ -121,6 +121,8 @@ export const plantTaxa=Object.freeze({
   seaCactus:name('Halimeda tuna'),
   redOgo:genus('Gracilaria'),
   blueFork:genus('Dictyota'),
+  cushionSponge:reference('Haliclona viscosa'),
+  antlerAlga:reference('Galaxaura rugosa'),
   reefRose:reference('Peyssonnelia squamaria'),
   coralWeed:reference('Corallina officinalis'),
   whiteWaterLily:name('Nymphaea alba'),

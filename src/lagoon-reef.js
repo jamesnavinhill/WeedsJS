@@ -1,5 +1,4 @@
-// Two stylized red algae. Low, overlapping fans read from above while
-// articulated upright sprays break the horizon under water.
+// Stylized reef forms for the shallow shelf and deeper algal beds.
 const mix=(a,b,t)=>({kind:a.kind,thin:a.thin+(b.thin-a.thin)*t,
   a:a.a.clone().lerp(b.a,t),b:a.b.clone().lerp(b.b,t)})
 
@@ -141,7 +140,232 @@ function coralWeed(b,rng,{vec,direction,across,turn,paint,leaf},variant,compact)
   }
 }
 
+// A low branching red alga. A fork splits one tube into two along a
+// shared saddle. The coarse tiers follow the same joints and tip pairs.
+function antler(b,rng,{vec,direction,turn,paint,leaf},variant,compact){
+  const origin=vec(),up=vec(0,1,0),phase=rng()*turn
+  const root=paint(0x5a1438,0x561329,.2,leaf)
+  const base=paint(0xb21a4d,0xc0223d,.26,leaf)
+  const red=paint(0xf72e64,0xfb482c,.34,leaf)
+  const edge=paint(0xff655f,0xff895d,.34,leaf)
+  const ivory=paint(0xffcab3,0xffd793,.34,leaf)
+  const levels=[root,base,red,edge]
+  const scale=.96+variant*.032
+  // Grow every axis with the same sequence of splits at every detail
+  // level. Only the stand omits the last twigs on alternate axes.
+  for(let i=0;i<(compact?4:6);i++){
+    const angle=phase+2.38*i+.65*(rng()-.5)
+    const radius=i===1?.027:.05+.021*rng()
+    const crown=scale*(i===1?.174:.124+.047*rng())
+    const queue=[{start:origin,angle,rank:0}]
+    const level=compact||i<5?0:1,band=compact?0:level?1:2
+    const short=compact&&i%2===1
+    const sides=level?4:6,half=sides/2
+    for(const job of queue){
+      const {start,angle:a,rank}=job
+      const end=direction(a).multiplyScalar(rank===0?radius:rank===1?.041+.018*rng():.02+.023*rng()).add(start)
+      end.y=crown*([.34,.66,.97][rank]+(rng()-.5)*.17)
+      const w=(.87+.28*rng())*[.0144,.0102,.0079][rank]
+      const split=a+.65*(rng()-.5)
+      Object.assign(job,{end,w,split,bend:(rng()-.5)*.015})
+      if(rank<2){
+        job.plus={start:end,angle:split+.51+.41*rng(),rank:rank+1}
+        job.minus={start:end,angle:split-.57-.49*rng(),rank:rank+1}
+        queue.push(job.plus,job.minus)
+      }
+    }
+    for(const job of queue){
+      const {start,end,angle:a,rank,w,split,bend,plus,minus}=job
+      if(short&&rank===2)break
+      const terminal=rank===(short?1:2)
+      if(short&&terminal){
+        end.y+=crown*.31
+        end.addScaledVector(direction(a),.017)
+      }
+      const axis=end.clone().sub(start).normalize()
+      const side=direction(split+turn/4)
+      const curve=side.clone().multiplyScalar(bend)
+      curve.addScaledVector(direction(a),rank===2?.0035:-.002)
+      const middle=start.clone().lerp(end,.51).add(curve)
+      const pigment=t=>mix(levels[rank],levels[terminal?3:rank+1],terminal?t*t:t)
+      const point=(p,n,t,u,tint=pigment(t))=>{
+        const progress=(rank+t*(short&&terminal?2:1))/3
+        const shade=(.61+.51*progress)*(.95+.18*n.y+.12*n.x)
+        return b.point(p,n,tint,progress,u,shade,origin,level,-.2)
+      }
+
+      // Share the last pair of vertices across a fork in the stand mesh.
+      // At medium range a third vertex makes a small saddle at the split.
+      if(!level){
+        const normal=vec().crossVectors(side,axis).normalize()
+        const emit=compact?(i,j,k)=>b.triangle(i,j,k,0):b.coarseTriangle
+        const cross=job.cross?side.clone().lerp(job.cross,.38).normalize():side
+        if(!terminal)plus.cross=minus.cross=cross
+        function rails(c,t,r){
+          return [-1,1].map(s=>{
+            const p=c.clone().addScaledVector(cross,s*r)
+            const n=normal.clone().addScaledVector(cross,s*.91).addScaledVector(up,.77).normalize()
+            return point(p,n,t,s)
+          })
+        }
+        let prev=job.rails??rails(start,0,w*1.17)
+        const step=row=>{
+          emit(...prev,row[0]);emit(row[0],prev[1],row[1])
+          prev=row
+        }
+        if(!rank&&!compact)step(rails(middle,.49,w))
+        step(rails(end,1,w*(compact?(terminal?1.09:1.55):terminal?.86:1.11)))
+        if(compact){
+          if(!terminal)plus.rails=minus.rails=prev
+        }else{
+          const fork=end.clone().addScaledVector(axis,w*.83)
+          const apex=point(fork,axis,1,0,terminal?ivory:levels[rank+1])
+          emit(...prev,apex)
+          if(!terminal){
+            plus.rails=[apex,prev[1]]
+            minus.rails=[prev[0],apex]
+          }
+        }
+      }
+      if(!compact){
+        // Ring records keep their emitted index and outward normal so
+        // neighbouring sections can be aligned with minimal twist.
+        function ring(center,tangent,r,t){
+          const x=vec().crossVectors(side,tangent).normalize()
+          const z=vec().crossVectors(tangent,x)
+          return Array.from({length:sides},(_,j)=>{
+            const theta=turn*j/sides
+            const dir=x.clone().multiplyScalar(Math.cos(theta)).addScaledVector(z,Math.sin(theta))
+            const flare=.096*Math.sin(3*theta+5*a+4*t)
+            const p=center.clone().addScaledVector(dir,r*(1+flare))
+            const n=dir.clone().addScaledVector(tangent,terminal&&t===1?.63:flare).normalize()
+            const blanched=terminal&&t===1
+            const tint=blanched?mix(edge,ivory,.18+1.3*flare):pigment(t)
+            return {dir,id:point(p,n,t,Math.sin(theta),tint)}
+          })
+        }
+        function join(a,z){
+          let shift=0,score=-Infinity
+          for(let j=0;j<sides;j++){
+            let s=0
+            for(let k=0;k<sides;k++)s+=a[k].dir.dot(z[(k+j)%sides].dir)
+            if(s>score){score=s;shift=j}
+          }
+          for(let k=0;k<sides;k++){
+            const l=(k+1)%sides
+            const u=a[k].id,v=a[l].id,p=z[(k+shift)%sides].id,q=z[(l+shift)%sides].id
+            b.triangle(u,v,p,band)
+            b.triangle(p,v,q,band)
+          }
+        }
+        const startDir=middle.clone().sub(start).normalize(),endDir=end.clone().sub(middle).normalize()
+        const foot=job.ring??ring(start,startDir,w*1.12,0)
+        const top=ring(end,endDir,w*(terminal?.82:1.1),1)
+        const mid=level&&terminal?null:ring(middle,axis,w*(terminal?1.09:.94),.49)
+        if(mid){join(foot,mid);join(mid,top)}else join(foot,top)
+        if(terminal){
+          const cap=point(end.clone().addScaledVector(endDir,w*.52),endDir,1,0,ivory)
+          for(let j=0;j<sides;j++)b.triangle(top[j].id,top[(j+1)%sides].id,cap,band)
+        }else{
+          const seam=[]
+          for(let j=1;j<half;j++){
+            const t=turn*j/sides,x=Math.cos(t)
+            const d=top[0].dir.clone().multiplyScalar(x).addScaledVector(endDir,Math.sin(t))
+            const p=end.clone().addScaledVector(d,w*.88)
+            seam.push({dir:d,id:point(p,d,1,x)})
+          }
+          plus.ring=[...top.slice(0,half+1),...seam.slice().reverse()]
+          minus.ring=[...top.slice(half),top[0],...seam]
+        }
+      }
+    }
+  }
+}
+
+// Soft lobes with a recessed osculum and an irregular lip. The skirt
+// meets the substrate all around the outside of each cushion.
+function cushion(b,rng,{vec,turn,paint,leaf},variant,compact){
+  const origin=vec(),phase=rng()*turn
+  const root=paint(0x390e36,0x431221,.05,leaf)
+  const skin=paint(0xae1953,0xcf3035,.13,leaf)
+  const flesh=paint(0xe64a86,0xfb6254,.17,leaf)
+  const lip=paint(0xff8795,0xff8a52,.18,leaf)
+  const angle=phase+variant*1.28
+  function lobe(x,z,w,d,height,spin,small){
+    const c=Math.cos(spin),s=Math.sin(spin)
+    // Raised pores on the shoulders disrupt an otherwise smooth dome.
+    // Their centres coincide with ring samples at the near level.
+    const vents=small||compact?[]:[[.27,5],[.39,23],[.51,33],[.63,13]].map(([r,k])=>{
+      const a=turn*(k+variant*3)/36
+      return [r*Math.cos(a),r*Math.sin(a)]
+    })
+    function pitting(t,a){
+      let d=1
+      for(const [u,v] of vents){
+        const x=t*Math.cos(a)-u,z=t*Math.sin(a)-v
+        d=Math.min(d,x*x+z*z)
+      }
+      return Math.exp(-d/.009)
+    }
+    function surface(t,a){
+      const theta=t*turn*.25
+      const u=Math.cos(a),v=Math.sin(a)
+      const crease=Math.sin(3*a+phase+.53)+.43*Math.sin(5*a+spin)
+      const swell=Math.sin(theta)*(1+(compact?.053:.104)*crease-.05*t**12)
+      const dx=swell*u+.19*(1-t),dz=swell*v-.077*(1-t)
+      const cap=Math.max(0,Math.cos(theta))**.81
+      const scallop=Math.sin(6*a+2*t+spin)*Math.cos(13*t+phase)
+      const lobe=1+(.125*crease+.108*Math.cos(2*a-spin)+(compact?0:.112*scallop))*t
+      const hole=compact?0:Math.exp(-((t/.062)**2))
+      const rim=compact?0:Math.exp(-(((t-.109)/.074)**2))
+      const pit=pitting(t,a)
+      const rise=cap*lobe-.059*t**7+.136*rim-.36*hole+.51*pit*(.79-pit)
+      return vec(x+w*dx*c-d*dz*s,height*rise,z+w*dx*s+d*dz*c)
+    }
+    const level=small?1:0
+    function vertex(t,a){
+      const p=surface(t,a)
+      const along=surface(t,a+.001).sub(surface(t,a-.001))
+      const slope=surface(Math.min(1,t+.001),a).sub(surface(Math.max(0,t-.001),a))
+      const n=t?vec().crossVectors(along,slope).normalize():vec(0,1,0)
+      const h=Math.max(0,Math.min(1,p.y/height))
+      const pit=pitting(t,a),pore=!compact&&(t<.082||pit>.96)
+      const light=(.48+.52*h)*(.901+.22*n.y+.16*n.x+.124*Math.sin(7*a+spin)*t)
+      const body=h<.48?mix(root,skin,h/.48):mix(skin,flesh,(h-.48)/.52)
+      const pigment=pore?root:!compact&&t<.15?lip:mix(body,lip,.61*pit)
+      return b.point(p,n,pigment,.5+.5*t*Math.sin(a),t*Math.cos(a),pore?.39:light,origin,level,-.2)
+    }
+    const steps=compact?12:small?9:36
+    const bands=compact?[.555,1]:small?[.116,.58,1]:[.049,.079,.102,.136,.19,.27,.39,.51,.63,.74,.85,.94,1]
+    const center=vertex(0,0)
+    const rings=bands.map(t=>Array.from({length:steps},(_,i)=>vertex(t,turn*i/steps)))
+    function mesh(rows,step,emit){
+      let prev
+      for(const row of rows){
+        for(let i=0;i<steps;i+=step){
+          const j=(i+step)%steps
+          if(!prev)emit(center,row[j],row[i])
+          else{emit(prev[i],prev[j],row[i]);emit(row[i],prev[j],row[j])}
+        }
+        prev=row
+      }
+    }
+    if(!compact&&!small)mesh([rings[2],rings[6],rings[9],rings[12]],3,b.coarseTriangle)
+    mesh(rings,1,(i,j,k)=>b.triangle(i,j,k,compact?0:small?1:2))
+  }
+  const h=.094*(.94+.045*variant)
+  lobe(0,0,.134,.109,h,angle,false)
+  if(!compact){
+    for(const delta of [1.71,2.88,4.04]){
+      const a=angle+delta+.29*rng()
+      lobe(.114*Math.cos(a),.101*Math.sin(a),.059+.014*rng(),.048+.01*rng(),h*(.35+.32*rng()),a+.79,true)
+    }
+  }
+}
+
 export function reefShape(kind,b,rng,h,variant,compact){
-  if(kind==='reefRose')rose(b,rng,h,variant,compact)
+  if(kind==='cushionSponge')cushion(b,rng,h,variant,compact)
+  else if(kind==='antlerAlga')antler(b,rng,h,variant,compact)
+  else if(kind==='reefRose')rose(b,rng,h,variant,compact)
   else coralWeed(b,rng,h,variant,compact)
 }

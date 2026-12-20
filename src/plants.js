@@ -657,7 +657,7 @@ export function plantShape(kind,variant=0,seed=0,compact=false,underground=false
   else if(kind==='turtleGrass'||kind==='seaFeather')ribbonShape(kind,b,rng,helpers,variant,compact)
   else if(kind==='seaCactus'||kind==='scrollAlga')fanShape(kind,b,rng,helpers,variant,compact)
   else if(kind==='redOgo'||kind==='blueFork')forkShape(kind,b,rng,helpers,variant,compact)
-  else if(kind==='reefRose'||kind==='coralWeed')reefShape(kind,b,rng,helpers,variant,compact)
+  else if(kind==='reefRose'||kind==='coralWeed'||kind==='antlerAlga'||kind==='cushionSponge')reefShape(kind,b,rng,helpers,variant,compact)
   else if(habitat==='pond'||habitat==='shallows')aquaticShape(kind,b,rng,helpers,variant,compact)
   else if(habitat==='hayfield'||habitat==='bulbs'||habitat==='dried')meadowFlowerShape(kind,b,rng,helpers,variant)
   else if(habitat==='window'||habitat==='border')gardenFlowerShape(kind,b,rng,helpers,variant)

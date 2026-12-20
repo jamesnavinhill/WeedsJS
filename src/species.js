@@ -64,6 +64,8 @@ export const wildPlantProfiles=namedProfiles({
   seaCactus:submerged('Sea cactus',.275,.172,.31,0x91c75b,0xd4cd75),
   redOgo:submerged('Red ogo',.435,.239,.54,0xc32c49,0xf56b44),
   blueFork:submerged('Blue forkweed',.315,.201,.64,0x574ab5,0x77acaf),
+  cushionSponge:submerged('Cushion sponge',.099,.257,.012,0xbb2057,0xf86642),
+  antlerAlga:submerged('Antler alga',.175,.217,.138,0xbb2041,0xf06744),
   reefRose:submerged('Reef rose',.145,.227,.15,0xd01851,0xef5444),
   coralWeed:submerged('Coral weed',.213,.175,.34,0x933dc1,0xef71b5),
   whiteWaterLily:profile('White water lily','pond',.115,.94,.783,.034,3.8,8.6,0x346536,0x856332,true,

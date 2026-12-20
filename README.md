@@ -26,7 +26,7 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 
 ## Plant library
 
-**172 catalog entries · 41 biomes · 31 interactive habitats**
+**174 catalog entries · 41 biomes · 31 interactive habitats**
 
 ### Central European fields
 
@@ -109,6 +109,8 @@ Follow the [sand channel](https://maxliebscher.github.io/WeedsJS/plants.html?sit
 
 The [reef garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef) mixes four of those algae with overlapping [reef roses](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=reefRose) and branching [coral weed](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=coralWeed). Both have four detail levels. Their distant silhouettes use 40 and 42 triangles per clump. Use [`getLagoonPlan`](docs/API.md#submerged-meadows) to plant your own bed from a height function, water level and current.
 
+For a shallow reef, try [cushion sponge](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=cushionSponge) on the shelf and [antler alga](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=antlerAlga) in deeper water. They use 36 and 40 triangles per clump at stand detail. [WateryJS](https://maxliebscher.github.io/WateryJS/?study=swash&view=reef) shows how the same planting sites can change with water depth.
+
 ### Ponds and shallow water
 
 <p align="center">
@@ -156,9 +158,9 @@ The [surface API](docs/API.md#moss-and-lichens) adds cushion, feather and star m
 
 ### Individual plants and patches
 
-In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 172 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
+In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 174 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
 
-Every plant and all six moss and lichen presets have a [scientific name](docs/API.md#scientific-names). Read `plantCatalog.ivy.scientificName` or look up any of the 178 IDs in `plantTaxa`. The `nameScope` field distinguishes species, broader groups and botanical references for stylized forms.
+Every plant and all six moss and lichen presets have a [scientific name](docs/API.md#scientific-names). Read `plantCatalog.ivy.scientificName` or look up any of the 180 IDs in `plantTaxa`. The `nameScope` field distinguishes species, broader groups and botanical references for stylized forms.
 
 ```js
 import { createPlantGeometry, getPlantData, createStandGeometry, plantCatalog } from 'weedsjs/geometry'
@@ -261,7 +263,7 @@ Open the URL Vite prints. The comparison lives at `/`, the plant library at `/pl
 | `npm run check:contacts` | Checks body penetration, leaf spacing and a field walk on both backends. |
 | `npm run check:climbers` | Checks four supports, growth, replay, seasonal changes, copying a setup and mobile layout on both backends. |
 | `npm run check:moss` | Tests brush strokes, wear, growth, touch, detail levels and GLB recipe replay on both backends. |
-| `npm run check:plants` | Tests all 172 entries, 31 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
+| `npm run check:plants` | Tests all 174 entries, 31 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
 | `npm run motion` | Samples brightness changes in moving grass after building. Add `-- --crops=3` for the third field comparison or `-- --crops=1 --wet` for wet crops. Requires Chrome with WebGPU. |
 
 Browser checks compare images in memory. Set `WEEDSJS_CAPTURE=1` in your environment to also keep the named screenshots under `test-results/`.

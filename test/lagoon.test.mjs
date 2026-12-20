@@ -58,7 +58,7 @@ test('both submerged layouts have six forms and share four silhouettes',()=>{
   assert.equal(kinds.length,6)
   assert.equal(reefKinds.length,6)
   assert.equal(allKinds.length,8)
-  for(const name of allKinds){
+  for(const name of [...allKinds,'antlerAlga','cushionSponge']){
     const profile=plantCatalog[name]
     assert.equal(profile.group,'lagoon')
     assert.ok(profile.profile.submerged)
@@ -72,6 +72,52 @@ test('both submerged layouts have six forms and share four silhouettes',()=>{
         assert.ok(d.bounds.min[1]<.011&&d.bounds.min[1]>-.03,name)
       }
     }
+  }
+})
+
+test('cushion sponge has a low footprint and a recessed opening inside a raised lip',()=>{
+  const sponge=plantCatalog.cushionSponge
+  assert.equal(sponge.scientificName,'Haliclona viscosa')
+  assert.equal(sponge.nameScope,'reference')
+  assert.ok(sponge.profile.flex<.05)
+  for(const variant of [0,1,2]){
+    const {attributes:{position:p,uv},bounds}=getPlantData('cushionSponge',{variant})
+    assert.ok(bounds.max[0]-bounds.min[0]>1.8*bounds.max[1])
+    let centre=Infinity,lip=0
+    for(let i=0;i<uv.length/2;i++){
+      const radius=2*Math.hypot(uv[2*i]-.5,uv[2*i+1]-.5)
+      if(radius<.01)centre=Math.min(centre,p[3*i+1])
+      if(radius>.09&&radius<.14)lip=Math.max(lip,p[3*i+1])
+    }
+    assert.ok(lip-centre>.024)
+    const cheap=getPlantData('cushionSponge',{variant,lod:'stand'})
+    assert.equal(cheap.index.length/3,36)
+    assert.ok(cheap.attributes.uv.every(v=>v>=0&&v<=1))
+  }
+})
+
+test('antler alga forks stay connected to the holdfast at each detail level',()=>{
+  const alga=plantCatalog.antlerAlga
+  assert.equal(alga.scientificName,'Galaxaura rugosa')
+  assert.equal(alga.nameScope,'reference')
+  for(const lod of ['near','mid','far','stand'])for(const seed of [0,42,236]){
+    const {index,attributes:{position:p,uv}}=getPlantData('antlerAlga',{lod,seed})
+    const parent=Int32Array.from({length:p.length/3},(_,i)=>i)
+    const find=i=>parent[i]===i?i:(parent[i]=find(parent[i]))
+    for(let i=0;i<index.length;i+=3){
+      const axis=find(index[i])
+      parent[find(index[i+1])]=axis
+      parent[find(index[i+2])]=axis
+    }
+    const bases=new Set(),tips=new Set()
+    for(let i=0;i<parent.length;i++){
+      if(p[3*i+1]<.02)bases.add(find(i))
+      if(uv[2*i+1]===1&&p[3*i+1]>.08)tips.add(find(i))
+    }
+    assert.deepEqual(tips,bases,lod)
+    assert.equal(bases.size,new Set(parent.map((_,i)=>find(i))).size,lod)
+    assert.ok(bases.size>=4,lod)
+    if(lod==='stand')assert.equal(index.length/3,40)
   }
 })
 
@@ -92,15 +138,17 @@ test('slopes survive a worker transfer without changing triangle winding or read
   }
 })
 
-test('sloped reef fans stay submerged as they grow and when a host rescales them',()=>{
+test('sloped reef fans and antlers stay submerged as they grow and when a host rescales them',()=>{
   const slope=.99
   const p=plan({biome:'reef',seed:236,extent:3.18,density:1.55,
     surfaceAt:(x,z)=>({height:slope*(x+z)-.24,normal:[-slope,1,-slope]})})
   const roots=p.roots.reefRose.filter(r=>r.y>-.51)
   assert.ok(roots.length>4)
   for(const growth of [.55,1])for(const lod of ['near','mid','far','stand']){
-    const stand=getStandData('reefRose',{roots,lod,growth,height:.65})
-    assert.ok(stand.bounds.max[1]<-.0549,lod+' at '+growth)
+    for(const name of ['reefRose','antlerAlga']){
+      const stand=getStandData(name,{roots,lod,growth,height:.65})
+      assert.ok(stand.bounds.max[1]<-.0549,name+' '+lod+' at '+growth)
+    }
   }
 })
 
