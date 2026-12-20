@@ -11,6 +11,7 @@ export function standDistance(profile,quality){
   // A fruiting crown is already a useful silhouette from a few metres
   // away. Reserve the individual berries and leaflet teeth for close views.
   if(profile.harvest)return Math.max(1.86,profile.mid*(quality===0?.478:.674))
+  if(profile.submerged)return quality===0?3.5:4.7
   const woodland=profile.habitat==='primeval'
   const ratio=woodland?(quality===0?.73:.94):(quality===0?1.02:1.25)
   return Math.max(4.5,profile.mid*ratio)
@@ -77,7 +78,7 @@ function measure(points,kind){
 // Opaque folded masses, in model space. Keeping the same organ IDs makes the
 // reduced mesh respond to the same cut, growth, fruit and dormancy controls.
 export function standShape(name,profile,source,variant,seed=0,underground=false){
-  if(profile.pads||profile.habitat==='primeval'||profile.harvest){
+  if(profile.pads||profile.submerged||profile.habitat==='primeval'||profile.harvest){
     // Preserve the seams in a lily pad, the arches of each frond and the
     // positions of leaves that define the outer edge of a crown.
     const simple=plantShape(name,variant,seed,true,underground)

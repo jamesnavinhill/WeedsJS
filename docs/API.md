@@ -41,6 +41,8 @@ Plants use local meters with Y pointing up. Roots default to the origin. A wall 
 | Window boxes | `trailingPelargonium`, `uprightGeranium`, `nasturtium` |
 | Kitchen gardens | `lavender`, `calendula`, `dahlia`, `redCurrant`, `shrubRose` |
 | Quiet water | `meadowsweet`, `purpleLoosestrife`, `duckweed` |
+| Submerged lagoon | `turtleGrass`, `seaFeather`, `scrollAlga`, `seaCactus`, `redOgo`, `blueFork` |
+| Reef garden | `reefRose`, `coralWeed` plus `redOgo`, `blueFork`, `scrollAlga` and `seaFeather` |
 | Pond surface | `whiteWaterLily`, `yellowPondLily`, `frogbit`, `pondweed`, `waterCrowfoot` |
 | Shallow water | `arrowhead`, `floweringRush`, `marshMarigold` |
 | Spring woodland | `wildGarlic`, `woodAnemone`, `fiddlehead` |
@@ -74,7 +76,7 @@ const { scientificName, nameScope } = plantTaxa.ivy  // Hedera helix, species
 const reference = plantTaxa.cushionMoss            // Leucobryum glaucum, reference
 ```
 
-Both `weedsjs` and `weedsjs/geometry` export the read-only `plantTaxa` map. It covers the 164 entries in `plantCatalog` and the six presets in `surfaceProfiles`. The two fields also appear on each profile, plant template, plant or stand data object, and the `userData` of baked geometries. In mixed flower and reed stands, inspect each mesh. For surface cover, inspect the individual tuft batches in `getSurfaceData(...).tufts`. A mixed layer has no single scientific name.
+Both `weedsjs` and `weedsjs/geometry` export the read-only `plantTaxa` map. It covers the 172 entries in `plantCatalog` and the six presets in `surfaceProfiles`. The two fields also appear on each profile, plant template, plant or stand data object, and the `userData` of baked geometries. In mixed flower and reed stands, inspect each mesh. For surface cover, inspect the individual tuft batches in `getSurfaceData(...).tufts`. A mixed layer has no single scientific name.
 
 | `nameScope` | What the name describes |
 | --- | --- |
@@ -467,6 +469,58 @@ pond.update(camera, seconds, 0.4)
 - **Depth** · `depthAt(x,z)` returns a nonnegative depth in meters. Omit it for a gentle bank that gains 0.51 m of depth per meter from the edge. Roots in the shallows use `surfaceAt` or `heightAt` when supplied. Otherwise their height is `waterLevel - depth`.
 - **Floating cover** · Roots of floating species sit at `waterLevel` (default 0). Their local Y origin is the water surface. Geometry covers the visible plant above it. Use a small positive offset if your water mesh has moving crests. Large lilies share planting sites and leave gaps for smaller plants.
 - **Open water** · `flowAt(x,z)` from 0 to 1 fades out floating cover. A value of 0.23 or more excludes its roots. For a clear channel, supply `channelAt(x,z)` as the signed distance in meters from its boundary, positive outside the channel. Both `pond` and `backwater` reserve extra space for the spread and drift of floating leaves. Allow more room for oversized plants.
+
+### Submerged meadows
+
+[Explore the lagoon](https://maxliebscher.github.io/WeedsJS/plants.html?site=lagoon). Turtle grass weaves through colonies of feather algae, amber fans, segmented sea cactus, red ogo and blue forkweed. These are stylized forms with deliberately broad tips. The shapes draw on the [Florida Museum's seagrass profiles](https://www.floridamuseum.ufl.edu/southflorida/habitats/seagrasses/species/) and the [Smithsonian field plates for Caribbean algae](https://striresearch.si.edu/taxonomy-training/wp-content/uploads/sites/31/2020/03/PASI_platessmall_2009.pdf#page=43).
+
+[Explore the reef garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef). Replace `biome: 'lagoon'` with `biome: 'reef'` to grow overlapping crimson fans and violet sprays in colonies. Plants tend to be taller in the center of each colony. The two new forms use [*Peyssonnelia squamaria*](https://litoraldegranada.ugr.es/el-litoral/el-litoral-sumergido/flora/macroalgas/algas-rojas/peyssonnelia-squamaria/) and [*Corallina officinalis*](https://www.marlin.ac.uk/species/detail/1364/1000) as shape references. Both represent stylized red algae. Their colors and sizes are exaggerated for visibility through moving water.
+
+```js
+import { createBiome } from 'weedsjs'
+
+const options = {
+  seed: 236, extent: 6, waterLevel: 0,
+  heightAt: (x, z) => -1.6 + 0.21 * Math.sin(x + 0.3 * z),
+  channelAt: (x, z) => Math.abs(x - 0.4 * Math.sin(z * 1.6)) - 0.1,
+  flowAt: (x, z) => 0.47 + 0.24 * Math.cos(x * 1.9 + z),
+  windDirection: [0.93, 0.36]
+}
+const meadow = createBiome({ biome: 'lagoon', ...options })
+scene.add(meadow.group)
+meadow.update(camera, seconds, 0.65) // Repeat before each render.
+```
+
+- **Bottom** · Roots sit on `surfaceAt` or `heightAt`. Without terrain, `depthAt(x, z)` sets the distance below `waterLevel` and defaults to 1.65 m. Dry ground, the top 7 cm and depths of 10 m or more stay empty. The plan reserves 5.5 cm below the supplied water level. With `surfaceAt`, it accounts for the uphill edges of wide fans. Pass the lowest level you expect for larger waves or tides.
+- **Colonies** · `channelAt` is positive outside the open water in meters. A 14 cm setback and a gradual change in height soften the edges. `densityAt` and `heightScaleAt` can exclude ground. `meadow.sample(x, z)` returns the local depth, cover, vigor, grass probability, dominant alga (`colony`) and flow before root thinning.
+- **Current** · `flowAt` in [0, 1] increases current exposure and thins the cover. In the lagoon, grass also becomes more common in fast water. Pass a strength or a world-space vector such as `{ x: 0.65, z: 0.18 }` as the third argument of `update`. Zero stops the current. The tips lag behind the lower blades. `setGrowth` and `setHeight` keep the same roots. `dispose()` releases the meadow. The host renders the bed, water, shadows and caustics.
+- **Tiles** · A plan covers a square of side `2 * extent` around `center: [x, z]`. It is built once. Stream adjacent squares with the same seed and coordinate system for larger beds. Their common edge belongs to one tile. Root centers stay at least 11.35 cm apart. Fronds can overlap.
+
+For another renderer, use the same options with the geometry entry point. The serializable `roots` arrays also live on `meadow.plan`. Each root includes a maximum nominal height, a current exposure factor and, on a sloped surface, the two local gradients.
+
+```js
+import { getLagoonPlan, getStandData, getPlantData } from 'weedsjs/geometry'
+
+const { roots } = getLagoonPlan(options)
+const patch = getStandData('turtleGrass', { roots: roots.turtleGrass, lod: 'stand' })
+const fan = getPlantData('scrollAlga', { variant: 1, lod: 'near' })
+
+const reef = getLagoonPlan({ ...options, biome: 'reef' })
+const roses = getStandData('reefRose', { roots: reef.roots.reefRose, lod: 'stand' })
+```
+
+| ID | Form | Near | Mid | Far | Stand |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `turtleGrass` | *Thalassia testudinum* | 354 | 144 | 60 | 20 |
+| `seaFeather` | *Caulerpa* | 614 | 188 | 76 | 30 |
+| `scrollAlga` | *Padina* | 1004 | 140 | 60 | 24 |
+| `seaCactus` | *Halimeda tuna* | 552 | 182 | 54 | 36 |
+| `redOgo` | *Gracilaria* | 956 | 180 | 72 | 36 |
+| `blueFork` | *Dictyota* | 856 | 256 | 88 | 36 |
+| `reefRose` | *Peyssonnelia squamaria* | 1120 | 216 | 96 | 40 |
+| `coralWeed` | *Corallina officinalis* | 1123 | 154 | 96 | 42 |
+
+Counts are triangles per rooted clump at full growth, seed 0, variant 0. Both habitats in the lab keep all four levels. Hosts can pick a subset for a smaller bake.
 
 ## Formal gardens
 
@@ -969,7 +1023,7 @@ For custom placement use `createTrackProfile({ rowSpacing: 2.25, wear: .78, alle
 
 ## Biomes
 
-`biomeProfiles` lists 39 recipes. See [mixed fields](#mixed-fields) for seven arable landscapes, [harvest](#harvest) for twelve garden beds, [ground cover and mowing](#ground-cover-and-mowing) for thirteen plant communities and the table below for seven field recipes.
+`biomeProfiles` lists 41 recipes. See [mixed fields](#mixed-fields) for seven arable landscapes, [harvest](#harvest) for twelve garden beds, [ground cover and mowing](#ground-cover-and-mowing) for thirteen plant communities, [submerged meadows](#submerged-meadows) for the lagoon and reef garden. The table below describes the seven remaining field recipes.
 
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/?biome=tracks&amp;wide"><img src="media/tracks.webp" width="32%" alt="Field tracks"></a>

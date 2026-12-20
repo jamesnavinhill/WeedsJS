@@ -7,6 +7,7 @@ import {gardenLeafTint,produceFinish,attachStorageDetail,climberTint} from '../s
 import {buildGarden,gardenViews} from './garden.js'
 import {buildHarvest,harvestSites} from './harvest.js'
 import {buildWoodland,woodlandViews} from './primeval.js'
+import {buildLagoon,lagoon,reef} from './lagoon.js'
 
 export const habitats={
   pasture:{title:'Sheep pasture',species:['whiteClover','daisy','plantain','dandelion'],
@@ -35,6 +36,7 @@ export const habitats={
     target:[-2.015,.027,.521],eye:[-2.573,1.308,1.955],range:12.4,shadow:3.6,age:.548,seed:288,wide:6.7},
   shallows:{title:'Shallow water',species:['floweringRush','arrowhead','marshMarigold','waterCrowfoot'],
     target:[.033,.419,.03],eye:[-2.186,1.649,1.945],range:12.4,shadow:3.6,age:.548,seed:288,wide:6.7},
+  lagoon,reef,
   formal:{title:'Formal garden',species:['boxHedge','yewHedge','climbingRose'],
     ...gardenViews.garden,range:25,shadow:5.52,age:.483,seed:713},
   primeval:{title:'Primeval woodland',species:['ostrichFern','bracken','royalFern','butterbur','giantHorsetail','hartsTongue'],
@@ -317,6 +319,7 @@ const bedEdge=(x,z)=>3.29-Math.hypot(x,z+2.44)
 const gardenPath=(x,z)=>Math.abs(x-.16*z-1.52)-.43
 
 export function buildHabitat(key,options){
+  if(key==='lagoon'||key==='reef')return buildLagoon(options,key)
   if(key==='formal')return buildGarden(options)
   if(key==='primeval')return buildWoodland(options)
   if(Object.hasOwn(harvestSites,key))return buildHarvest(key,options)

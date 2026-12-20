@@ -2,11 +2,12 @@ import {Group,MathUtils} from 'three/webgpu'
 import {texture} from 'three/tsl'
 import {finite,positive,unit,pigment,groundDetail,releaseGroundDetail,centroid} from './foliage.js'
 import {createGrass} from './grass.js'
-import {createCrop,cropProfiles,createTallGrass,createWildflowers,createUnderstory,understoryProfiles} from './crops.js'
+import {createCrop,cropProfiles,createTallGrass,createWildflowers,createUnderstory,understoryProfiles,createWildPlant} from './crops.js'
 import {arableProfiles,createMixedField} from './arable.js'
 import {communityProfiles,createCommunity} from './community.js'
 import {bedProfiles,getBedPlan} from './beds.js'
-import {produceProfiles} from './species.js'
+import {produceProfiles,wildPlantProfiles} from './species.js'
+import {lagoonProfile,reefProfile,lagoonField,plantLagoon} from './lagoon-plan.js'
 import {createTrackProfile} from './tracks.js'
 
 // Height denotes the nominal upper canopy. Coordinates are local meters.
@@ -14,6 +15,7 @@ import {createTrackProfile} from './tracks.js'
 export const biomeProfiles=Object.freeze({
   ...communityProfiles,
   ...bedProfiles,
+  lagoon:lagoonProfile,reef:reefProfile,
   ...arableProfiles,
   meadow:Object.freeze({height:.93,moisture:.448,disturbance:.27,maturity:.37}),
   dry:Object.freeze({height:.78,moisture:.13,disturbance:.14,maturity:.74}),
@@ -27,10 +29,11 @@ export const biomeProfiles=Object.freeze({
 const sat=x=>MathUtils.clamp(x,0,1)
 const ramp=(a,b,x)=>MathUtils.smoothstep(x,a,b)
 
-function createBed(options){
-  const plan=getBedPlan(options)
+function createPlannedBiome(options){
+  const water=options.biome==='lagoon'||options.biome==='reef'?lagoonField(options):null
+  const plan=water?plantLagoon(water):getBedPlan(options)
   const {biome,seed,length,rowSpacing,rows}=plan
-  const profile=bedProfiles[biome]
+  const profile=biomeProfiles[biome]
   const {height=profile.height,maturity=profile.maturity,heightAt,surfaceAt,
     windExposureAt,windDirection,quality,distance,receiveShadow,castShadow,
     growth,fruit,season,wetness,drought,underground=false}=options
@@ -39,7 +42,7 @@ function createBed(options){
   }
   positive(height,'height')
   const group=new Group(),layers=new Map()
-  group.name='Bed · '+biome
+  group.name=biome==='reef'?'Reef garden':water?'Lagoon meadow':'Bed · '+biome
   const common={contacts:options.contacts,leafSeparation:options.leafSeparation,seed,maturity,heightAt,surfaceAt,windExposureAt,windDirection,
     quality,distance,receiveShadow,castShadow,growth,fruit,season,wetness,drought,underground}
   const sizes={}
@@ -51,9 +54,10 @@ function createBed(options){
   try{
     for(const [species,roots] of Object.entries(plan.roots)){
       if(!roots.length)continue
-      const type=produceProfiles[species]??cropProfiles[species]
+      const type=water?wildPlantProfiles[species]:produceProfiles[species]??cropProfiles[species]
       sizes[species]=type.height/profile.height
-      const field=createCrop({...common,species,roots,height:height*sizes[species],
+      const create=water?createWildPlant:createCrop
+      const field=create({...common,species,roots,...(water&&options.standAt!=null?{standAt:options.standAt}:{}),height:height*sizes[species],
         underground:underground&&type.harvest==='lift'})
       layers.set(species,field)
       group.add(field.group)
@@ -79,6 +83,7 @@ function createBed(options){
       field.setFruitAt(index,amount)
     },
     sample(x,z){
+      if(water)return water.sample(x,z)
       const row=rows[Math.round(z/rowSpacing)+1]
       const section=row?.sections.find(s=>x>=s.start&&x<s.end)
       if(!section)return {species:null,cover:0}
@@ -92,6 +97,7 @@ function createBed(options){
       return {species,cover}
     },
     groundColorNode(xz,soil=pigment(0x644634)){
+      if(water)return pigment(0xe4cf9f).mul(xz.y.mul(18).add(xz.x.mul(4).sin()).cos().mul(.055).add(.94))
       const ridge=xz.y.mul(Math.PI*2/rowSpacing).cos().mul(.5).add(.5)
       const edge=xz.x.abs().sub(length*.5).max(xz.y.abs().sub(rowSpacing*1.35))
       const weight=edge.mul(-6).add(.5).saturate()
@@ -104,7 +110,7 @@ export function createBiome(options={}){
   const {biome='meadow',seed=713,moistureAt,disturbanceAt,densityAt,heightScaleAt}=options
   if(!Object.hasOwn(biomeProfiles,biome))throw new RangeError('Unknown biome')
   if(Object.hasOwn(arableProfiles,biome))return createMixedField(options)
-  if(Object.hasOwn(bedProfiles,biome))return createBed(options)
+  if(biome==='lagoon'||biome==='reef'||Object.hasOwn(bedProfiles,biome))return createPlannedBiome(options)
   if(Object.hasOwn(communityProfiles,biome))return createCommunity(options)
   const profile=biomeProfiles[biome]
   const thicket=biome==='thicket',garden=biome==='garden',tracks=biome==='tracks'

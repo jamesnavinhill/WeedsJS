@@ -66,7 +66,7 @@ export async function createDisplay(container,gl){
     }
     const wide=key==='wetland'||key==='backwater'||key==='pond'||key==='shallows',woods=key==='woodland'||key==='springWood'
     const range=specimen?7:habitats[key].range
-    const forest=key==='primeval'
+    const forest=key==='primeval',lagoon=(key==='lagoon'||key==='reef')
     const bed=!specimen&&!!habitats[key]?.views&&key!=='primeval'
     if(bed){
       const cross=habitats[key].cutaway
@@ -83,6 +83,12 @@ export async function createDisplay(container,gl){
       keyColor=evening?0xffb05b:0xffdf96
       intensity*=1.55
     }
+    if(lagoon){
+      zenith=mode==='cloud'?0x98cce0:0xb6fcff;soil=0x65b3a5
+      keyColor=evening?0xffbe83:0xfff4cd
+      skyStrength*=1.16;intensity*=1.02
+      mist=evening?0x145267:mode==='cloud'?0x1b6380:0x096988
+    }
     if(key==='formal')mist=evening?0xe4c89e:mode==='cloud'?0xcbd6cf:0xd9dfd0
     scene.background=new T.Color(specimen||key==='formal'||forest?mist:evening?0x998e88:0x91b4ca)
     scene.fog=new T.Fog(woods?0x8e9b71:mist,specimen?3.9:wall?6.6:range*.29,specimen?8:wall?17:range*(wide?1.18:.977))
@@ -92,8 +98,17 @@ export async function createDisplay(container,gl){
       const fade=smoothstep(-.012,.534,normalize(normalWorldGeometry).y)
       scene.backgroundNode=mix(vec3(...new T.Color(mist).toArray()),vec3(...high.toArray()),fade)
     }
+    if(lagoon){
+      const segment=positionWorld.sub(cameraPosition),range=length(segment)
+      const blue=vec3(...new T.Color(mist).toArray())
+      const high=vec3(...new T.Color(evening?0xeeddb6:0x78edeb).toArray())
+      const scatter=ray=>mix(blue,high,smoothstep(-.095,.7,ray.y))
+      const haze=range.sub(.5).max(0).mul(.195).negate().exp().oneMinus().max(smoothstep(4.5,7.36,range))
+      scene.fog=null;scene.fogNode=fog(scatter(normalize(segment)),haze)
+      scene.backgroundNode=scatter(normalize(normalWorldGeometry))
+    }
     backdrop.paint(mode)
-    sky.visible=!specimen&&key!=='formal'&&!forest&&!bed
+    sky.visible=!specimen&&key!=='formal'&&!forest&&!bed&&!lagoon
     fill.color.set(zenith);fill.groundColor.set(soil)
     fill.intensity=woods?skyStrength*.81:skyStrength
     sun.color.set(keyColor);sun.intensity=woods?intensity*.89:intensity
@@ -194,10 +209,10 @@ export async function createDisplay(container,gl){
     const topView=!specimen&&garden==='overhead'
     const closeBed=!specimen&&view?.portraitLens!=null
     const portrait=mobile&&closeBed?1-T.MathUtils.smoothstep(camera.aspect,.5,.87):0
-    const lens=view?.lens??36
+    const lens=view?.lens??((key==='lagoon'||key==='reef')?45:36)
     camera.fov=specimen?33:topView&&mobile?64:
       closeBed?T.MathUtils.lerp(lens,view.portraitLens,portrait):
-      camera.aspect<.86?(key==='primeval'?69:43):lens
+      camera.aspect<.86?(key==='primeval'?69:(key==='lagoon'||key==='reef')?60:43):lens
     // Reserve room for the bottom controls without tilting the plant.
     camera.clearViewOffset()
     const climbing=closeBed&&garden==='climbing'&&!mobile
@@ -265,7 +280,7 @@ export async function createDisplay(container,gl){
       orbit.copy(home)
       if(active&&habitats[key]?.wide){
         orbit.radius=habitats[key].wide
-        orbit.phi=key==='vineFloor'?1.28:key==='pond'||key==='shallows'?.94:key==='cottage'?1.12:1.32
+        orbit.phi=(key==='lagoon'||key==='reef')?.85:key==='vineFloor'?1.28:key==='pond'||key==='shallows'?.94:key==='cottage'?1.12:1.32
       }
       place()
     },

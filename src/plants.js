@@ -31,6 +31,10 @@ import {marshShape} from './marsh.js'
 import {perennialShape} from './perennials.js'
 import {meadowFlowerShape} from './meadow-flowers.js'
 import {aquaticShape} from './aquatics.js'
+import {ribbonShape} from './lagoon-ribbons.js'
+import {fanShape} from './lagoon-fans.js'
+import {forkShape} from './lagoon-forks.js'
+import {reefShape} from './lagoon-reef.js'
 import {gardenFlowerShape} from './garden-flowers.js'
 import {springWetlandShape} from './spring-wetland.js'
 
@@ -650,6 +654,10 @@ export function plantShape(kind,variant=0,seed=0,compact=false,underground=false
   else if(Object.hasOwn(industrialProfiles,kind))industrialShape(kind,b,rng,helpers,variant,compact)
   else if(profile?.kitchen)kitchenShape(kind,b,rng,helpers,variant,compact,underground)
   else if(profile?.greens)greenShape(kind,b,rng,helpers,variant,compact)
+  else if(kind==='turtleGrass'||kind==='seaFeather')ribbonShape(kind,b,rng,helpers,variant,compact)
+  else if(kind==='seaCactus'||kind==='scrollAlga')fanShape(kind,b,rng,helpers,variant,compact)
+  else if(kind==='redOgo'||kind==='blueFork')forkShape(kind,b,rng,helpers,variant,compact)
+  else if(kind==='reefRose'||kind==='coralWeed')reefShape(kind,b,rng,helpers,variant,compact)
   else if(habitat==='pond'||habitat==='shallows')aquaticShape(kind,b,rng,helpers,variant,compact)
   else if(habitat==='hayfield'||habitat==='bulbs'||habitat==='dried')meadowFlowerShape(kind,b,rng,helpers,variant)
   else if(habitat==='window'||habitat==='border')gardenFlowerShape(kind,b,rng,helpers,variant)

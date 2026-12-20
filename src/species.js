@@ -51,8 +51,21 @@ export const produceProfiles=namedProfiles({
     {evergreen:true,fruitGloss:.62})
 })
 
+function submerged(label,height,pitch,flex,green,gold){
+  return profile(label,'lagoon',height,pitch,pitch*.45,flex,1.9,3.8,green,gold,false,
+    {submerged:true,evergreen:true,spread:.16,leafLoad:0,retention:.94,floor:.78,thin:.044})
+}
+
 export const wildPlantProfiles=namedProfiles({
   ...produceProfiles,
+  turtleGrass:submerged('Turtle grass',.415,.185,.88,0x68b544,0xc0c061),
+  seaFeather:submerged('Feather alga',.315,.17,.73,0x2ba577,0xafbd53),
+  scrollAlga:submerged('Peacock’s tail',.245,.203,.39,0xde8b34,0xffcb70),
+  seaCactus:submerged('Sea cactus',.275,.172,.31,0x91c75b,0xd4cd75),
+  redOgo:submerged('Red ogo',.435,.239,.54,0xc32c49,0xf56b44),
+  blueFork:submerged('Blue forkweed',.315,.201,.64,0x574ab5,0x77acaf),
+  reefRose:submerged('Reef rose',.145,.227,.15,0xd01851,0xef5444),
+  coralWeed:submerged('Coral weed',.213,.175,.34,0x933dc1,0xef71b5),
   whiteWaterLily:profile('White water lily','pond',.115,.94,.783,.034,3.8,8.6,0x346536,0x856332,true,
     {floating:true,pads:true,lily:true,spread:.047,floor:.92,thin:.036,retention:.96}),
   yellowPondLily:profile('Yellow pond-lily','pond',.17,.94,.783,.046,3.8,8.6,0x477637,0x966d2d,true,

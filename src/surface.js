@@ -76,15 +76,25 @@ export function fruitAmounts(roots){
   return Float32Array.from(roots,root=>unit(root.fruit??1,'root.fruit'))
 }
 
+export function fitCanopy(roots,array,height){
+  // A new height changes the crown clearance, not the distribution.
+  // Read only the saved root limits; the terrain may be a worker result.
+  for(let i=0;i<roots.length;i++){
+    const r=roots[i]
+    if(r.maxHeight!=null)array[12*i+3]=Math.min(r.scale??1,positive(r.maxHeight,'root.maxHeight')/height)
+  }
+}
+
 // A fixed layout can be shared by the renderer and a baked stand. Horizontal
 // coordinates identify each plant, even when the host reorders the array.
 // Explicit y takes precedence for shelves, planters and water surfaces.
-export function placedRoots(roots,options,variants,distance=0){
+export function placedRoots(roots,options,variants,distance=0,submerged=false){
   if(!Array.isArray(roots))throw new TypeError('roots must be an array')
   const surface=surfaceReader(options.surfaceAt)
   const {heightAt,windExposureAt,seed=713}=options
   finite(seed,'seed')
   const array=new Float32Array(roots.length*12),families=new Uint8Array(roots.length)
+  let sloped=!!surface
   for(const [i,root] of roots.entries()){
     const x=finite(root?.x,'root.x'),z=finite(root?.z,'root.z')
     const h=cellSeed(seed,Math.round(x*1000),Math.round(z*1000))
@@ -93,13 +103,15 @@ export function placedRoots(roots,options,variants,distance=0){
     const yaw=finite(root.yaw??0,'root.yaw')
     const scale=positive(root.scale??1,'root.scale')
     const vigor=unit(root.vigor??.5,'root.vigor')
-    const wind=unit(windExposureAt?.(x,z)??1,'windExposureAt result')
+    const wind=unit(windExposureAt?.(x,z)??1,'windExposureAt result')*(submerged?unit(root.exposure??1,'root.exposure'):1)
+    const slope=submerged?root.slope:null
+    if(slope)sloped=true
     const ground=root.y==null?surface?.(x,z):null
     const y=finite(root.y??ground?.height??(heightAt?heightAt(x,z):0),'root height')
     const variation=((h&65535)+.5)/65536
     families[i]=variant
     array.set([x,y,z,scale,Math.cos(yaw),Math.sin(yaw),vigor,variation,wind,distance,
-      ground?.sx??0,ground?.sz??0],12*i)
+      finite(slope?.[0]??ground?.sx??0,'root.slope x'),finite(slope?.[1]??ground?.sz??0,'root.slope z')],12*i)
   }
-  return {array,families,count:roots.length}
+  return {array,families,count:roots.length,sloped}
 }

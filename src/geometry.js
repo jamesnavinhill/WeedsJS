@@ -3,7 +3,7 @@ import {BufferAttribute,BufferGeometry,Color,Vector3,MathUtils} from 'three'
 import {plantTaxa} from './taxonomy.js'
 export {plantTaxa}
 import {finite,positive,unit} from './seed.js'
-import {placedRoots,fruitAmounts} from './surface.js'
+import {placedRoots,fruitAmounts,fitCanopy} from './surface.js'
 import {standShape} from './distance.js'
 import {seasonName,inSeason,seasonalDrying,winterLeaves,winterFruit,undergroundEnabled} from './seasons.js'
 export {createObstacleMask} from './surface.js'
@@ -13,6 +13,7 @@ import {surfacePixels} from './surface-map.js'
 export {createFieldPattern,cultivationStyles} from './cultivation.js'
 export {getHopPlan} from './hop-plan.js'
 export {getBedPlan} from './beds.js'
+export {getLagoonPlan} from './lagoon-plan.js'
 export {plantSeasons} from './seasons.js'
 import {cropProfiles,understoryProfiles,plantShape,orientFaces} from './plants.js'
 import {wildPlantProfiles,climberProfiles} from './species.js'
@@ -158,7 +159,7 @@ export function getPlantTemplate(species,options={}){
   }
   const blossom=Object.hasOwn(flowers,species)
   const stand=selectionData.lod==='stand'
-  const shape=stand&&info.profile.harvest?null:blossom?plantShape('wildflowers',flowers[species],seed+variant):
+  const shape=stand&&(info.profile.harvest||info.profile.submerged)?null:blossom?plantShape('wildflowers',flowers[species],seed+variant):
     plantShape(species,variant,seed,false,selectionData.underground)
   if(stand){
     const reduced=standShape(species,info.profile,shape,variant,seed,selectionData.underground)
@@ -545,7 +546,8 @@ export function getStandData(species,options={}){
   if(!info)throw new RangeError('Unknown plant species')
   const lod=options.lod??(info.stand?'stand':'far')
   const selected=selection(species,{...options,lod})
-  const {array,families,count}=placedRoots(options.roots,options,info.variants)
+  const {array,families,count,sloped}=placedRoots(options.roots,options,info.variants,0,info.profile.submerged)
+  if(info.profile.submerged)fitCanopy(options.roots,array,selected.height)
   // A stand samples the host terrain at each root. Repeating the world
   // height on the local hedge profile would apply that offset twice.
   const source=info.group==='hedge'?{...options,heightAt:null,surfaceAt:null}:options
@@ -608,7 +610,7 @@ export function getStandData(species,options={}){
     start+=a.organ.length
   }
   if(!total){min.fill(0);max.fill(0)}
-  if(options.surfaceAt)orientFaces(index,attributes.position,attributes.normal)
+  if(sloped)orientFaces(index,attributes.position,attributes.normal)
   return {species,...plantTaxa[species],lod:selected.lod,roots:visible,attributes,components,index,
     material:selected.material,bounds:{min,max}}
 }

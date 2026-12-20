@@ -7,7 +7,7 @@ export {createObstacleMask} from './surface.js'
 import {patternFor} from './cultivation.js'
 import {windrowProfile} from './field-specialties.js'
 import {standShape,standDistance} from './distance.js'
-import {placedRoots,surfaceReader,fruitAmounts} from './surface.js'
+import {placedRoots,surfaceReader,fruitAmounts,fitCanopy} from './surface.js'
 import {inSeason,winterLeaves,winterFruit,undergroundEnabled} from './seasons.js'
 import {
   viewportSize,cameraProjectionMatrix,texture,attribute,uniform,min,vec2,vec3,float,mix,sin,cos,smoothstep,dot,normalize,abs,length,max,
@@ -29,6 +29,15 @@ const blendWidth=.69,blendJitter=.6
 const rootGap={maize:.115,wheat:.017,barley:.019,rapeseed:.054,sunflower:.238,
   wildflowers:.044,hay:.032,reeds:.069,bramble:.22,nettle:.082,hollyhock:.22,sage:.118,
   potato:.173,beet:.15,rye:.021,oats:.025,flax:.025,buckwheat:.057}
+
+// The return stroke travels across a bed more slowly than a gust.
+// Height, rather than a leaf's UV, sets lag so adjacent branches stay joined.
+function surge(root,u,f){
+  const x=dot(root.xyz,u.flowX.xyz),z=dot(root.xyz,u.flowZ.xyz)
+  const wave=sin(x.mul(1.42).add(z.mul(.75)).sub(u.time.mul(1.21)).add(f.mul(.86)))
+  const eddy=sin(z.mul(2.4).sub(x.mul(.82)).sub(u.time.mul(.74)).add(f.mul(.61)))
+  return wave.mul(.72).add(eddy.mul(.29)).mul(u.gusts).add(.34)
+}
 
 function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,standAt,band,underground,fixedDistance,pattern,contactBounds,separate){
   const shoulder=profile.kitchen&&profile.harvest==='lift'
@@ -192,13 +201,14 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const f=(profile.hanging?length(pos):pos.y).div(profile.height).saturate()
   const height=size.mul(stage).mul(float(1).sub(stress.mul(.09)))
   const open=mix(.25,1,smoothstep(0,.64,stage))
-  let width=keep.mul(size).mul(open).mul(individual.mul(.35).add(1))
+  const baseWidth=keep.mul(size).mul(open)
+  let width=baseWidth.mul(individual.mul(.35).add(1))
     .mul(far.mul(profile.spread??(maize||sunflower?.20:reeds?.37:flowers?.52:hay?.79:rape?.82:1.3)).add(1))
   // A second falloff beyond the normal field envelope lets sparse,
   // broad silhouettes cover the horizon without adding a draw pass.
   if(wide)width=width.mul(smoothstep(20,50,screen).mul(.64).add(1))
   const rotate=v=>vec2(v.x.mul(habit.x).sub(v.y.mul(habit.y)),v.x.mul(habit.y).add(v.y.mul(habit.x)))
-  const gust=gustNode(root,u,individual.mul(.07).add(maize?.28:rape?.18:.24),maize||sunflower?.70:reeds?.47:hay?.74:flowers?.55:rape?.63:.36)
+  const gust=profile.submerged?surge(root,u,f):gustNode(root,u,individual.mul(.07).add(maize?.28:rape?.18:.24),maize||sunflower?.70:reeds?.47:hay?.74:flowers?.55:rape?.63:.36)
   const wind=u.wind.mul(zone.x)
   const delta=p.sub(u.contact),r=length(delta)
   const push=float(1).sub(smoothstep(.02,u.radius,r)).mul(u.press)
@@ -212,9 +222,10 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   // the leaf attachment, so gusts don't detach grain, silks or flowers.
   const wave=sin(u.time.mul(3.54).add(habit.w.mul(6.28)).add(birth.mul(13)).sub(t.mul(2.4)))
   const blade=t.mul(t).mul(leaf).mul(emerge).mul(motion).mul(profile.leafLoad??(basal?.12:1))
-  const droop=blade.mul(stress.mul(.082).add(u.wet.mul(.025))
+  const droop=profile.submerged?float(0):blade.mul(stress.mul(.082).add(u.wet.mul(.025))
     .add(wave.mul(wind.clamp(-1,1)).mul(u.gusts).mul(.031).mul(float(1).sub(far))))
-  let radial=rotate(pos.xz).mul(width)
+  const lateral=rotate(pos.xz)
+  let radial=lateral.mul(width)
   let y=pos.y.mul(height)
   let rotated=rotate(surface.xz),up=surface.y
   // Rotate a whole cross section around a low hinge. The precomputed
@@ -252,7 +263,8 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   // Lower blades follow the surface. The upper canopy still grows upright.
   const skirt=onSlope?float(1).sub(smoothstep(.15,.55,f)):null
   const incline=onSlope?zone.zw.clamp(-1,1):null
-  const lift=onSlope?dot(radial,incline).mul(skirt):0
+  // Widening a distant silhouette must not raise it through the water.
+  const lift=onSlope?dot(profile.submerged?lateral.mul(baseWidth):radial,incline).mul(skirt):0
   const vertical=profile.floating?pos.y.mul(size).mul(stage):
     y.mul(float(1).sub(shorten)).sub(droop.mul(size).mul(profile.height).mul(stage)).add(lift)
   const m=new LeafMaterial({side:T.DoubleSide})
@@ -479,7 +491,7 @@ export function createWildPlant(options={}){
   const species=options.species??'dandelion'
   if(!Object.hasOwn(wildPlantProfiles,species))throw new RangeError('Unknown wild plant')
   const profile=wildPlantProfiles[species]
-  const reduced=profile.harvest||['pond','shallows','hayfield','bulbs','window','dried','spring','floating','bank','border','primeval'].includes(profile.habitat)
+  const reduced=profile.harvest||profile.submerged||['pond','shallows','hayfield','bulbs','window','dried','spring','floating','bank','border','primeval'].includes(profile.habitat)
   const standAt=reduced?standDistance(profile,options.quality):false
   return createStand(species,profile,{heightVariation:profile.basal?.125:.18,jitter:1,
     maturity:profile.harvest?.79:.46,standAt,distance:profile.basal&&profile.habitat==='pasture'?7.5:profile.habitat==='wall'?9:17,...options})
@@ -551,14 +563,17 @@ function createStand(species,profile,options){
   const close=maize?(quality?1.82:1.16):species==='bramble'?(quality?1.94:1.46):0
   const focusHeight=maize?.49:.78
   const wide=distance>22
-  const fixed=options.roots==null?null:placedRoots(options.roots,options,3,distance)
+  const fixed=options.roots==null?null:placedRoots(options.roots,options,3,distance,profile.submerged)
+  const underwater=fixed&&profile.submerged
+  const onSlope=!profile.floating&&(fixed?fixed.sloped:!!surface)
+  if(underwater)fitCanopy(options.roots,fixed.array,height)
   const amounts=fixed&&profile.harvest?fruitAmounts(options.roots):null
   const standAt=options.standAt==null||options.standAt===false?0:positive(options.standAt,'standAt')
   if(standAt&&!understory)throw new RangeError('standAt requires a wild or understory species')
   const band=Math.min(1.45,standAt*.2)
   const reduced=standAt&&standAt-band<distance
   const outer=(standAt+band)**2,inner=(standAt-band)**2
-  const stagger=profile.habitat==='primeval'||profile.harvest?band*blendJitter:0
+  const stagger=profile.habitat==='primeval'||profile.harvest||profile.submerged?band*blendJitter:0
   const overlap=stagger?band*blendWidth+.001:band
   const shapeSeed=(understory||fixed)&&profile.harvest?options.seed??0:0
   const templates=Array.from({length:3},(_,i)=>plantShape(species,i,shapeSeed,false,underground,tied))
@@ -597,13 +612,13 @@ function createStand(species,profile,options){
   }else if(profile.cereal)radius+=profile.height*.05
   top+=profile.height*.034
   bottom-=profile.height*.14
-  if(surface&&!profile.floating){top+=radius*1.415;bottom-=radius*1.415}
+  if(onSlope){top+=radius*1.415;bottom-=radius*1.415}
   if(profile.drift)radius+=profile.drift
   const contactBounds=u.contacts&&!profile.floating&&!profile.pole&&!tied&&!windrow&&!underground?
     {radius,top,bottom,reach:Math.hypot(radius,Math.max(top,-bottom))}:null
   const separate=options.leafSeparation===true&&!profile.cereal&&!profile.floating&&!windrow&&!tied&&!reeds&&!hay&&!flowers
   const shade=pairs=>cropMaterial(species,profile,u,detail,mid,close,wide,options.prefilter!==false,
-    !!surface&&!profile.floating,reduced?standAt:0,band,underground,amounts&&!lift?distance:0,pattern,contactBounds,pairs)
+    onSlope,reduced?standAt:0,band,underground,amounts&&!lift?distance:0,pattern,contactBounds,pairs)
   const material=shade(false),closeMaterial=separate?shade(true):null
 
   // Gather visible stalks in fixed pages per silhouette and detail tier.
@@ -621,7 +636,7 @@ function createStand(species,profile,options){
     for(let i=0;i<fixed.count*12;i+=12){
       sizes[fixed.families[i/12]]++
       fixed.bounds.expandByPoint(probe.fromArray(fixed.array,i))
-      fixed.reach=Math.max(fixed.reach,fixed.array[i+3])
+      fixed.reach=Math.max(fixed.reach,underwater?(options.roots[i/12].scale??1):fixed.array[i+3])
     }
     pageSize=Math.min(2048,Math.max(1,...sizes))
     if(separate)pairLeaves([fixed],stride,1.05)
@@ -1002,6 +1017,7 @@ function createStand(species,profile,options){
     positive(meters,'height')
     if(u.height.value===meters)return
     u.height.value=meters
+    if(underwater)fitCanopy(options.roots,fixed.array,meters)
     if(tied&&(heightAt||surface)){
       // The clearance from each crown to a sloping wire changed.
       for(const slot of active.values())free.push(slot)

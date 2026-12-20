@@ -18,6 +18,7 @@ export function seasonalDrying(season){
 }
 
 export function winterLeaves(name,profile){
+  if(profile.submerged)return 1
   if(profile.evergreen||name==='ivy'||name==='stonecrop'||name==='wallFern')return .88
   if(profile.basal)return .67
   if(name==='woodFern')return .49
