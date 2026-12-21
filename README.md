@@ -119,7 +119,7 @@ Follow the sand channel through the [coral garden](https://maxliebscher.github.i
 
 [![Six reef animals in macro detail](docs/media/reef-animals.webp)](docs/API.md#coral-garden)
 
-The [six new forms and the cushion sponge](docs/API.md#coral-garden) are animals. They use the same placement and geometry interfaces as seagrass. Choose **Macro** for a close look at the [sea star](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&species=seaStar), [brain coral](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&species=brainCoral) or [sea anemone](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&species=seaAnemone). The seven stand meshes use 36–48 triangles each.
+The [six new forms and the cushion sponge](docs/API.md#coral-garden) are animals. They use the same placement and geometry interfaces as seagrass. Choose **Macro** for a close look at the [sea star](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&species=seaStar), [brain coral](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&species=brainCoral) or [sea anemone](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&species=seaAnemone). The seven stand meshes use 36–48 triangles each. Compare the same camera in [Ultra](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&q=2&pause) and [High](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&q=1&pause).
 
 ### Ponds and shallow water
 
@@ -263,7 +263,11 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the contact lab at `/contact.html`, the climber lab at `/climbers.html`, the moss lab at `/moss.html` and the light study at `/example.html`. **High** caps rendering at 60 FPS and **Eco** at 30. Add `?gl` to try the WebGL 2 fallback.
+Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the contact lab at `/contact.html`, the climber lab at `/climbers.html`, the moss lab at `/moss.html` and the light study at `/example.html`.
+
+All six labs have a **Quality** selector. Hardware WebGPU starts on **Ultra** and WebGL 2 starts on **High**. Ultra keeps finer geometry in view for longer and supersamples up to a 4K pixel budget. **Eco** reduces detail and caps animation at 30 FPS. High and Ultra cap it at 60 FPS, with 30 FPS for the moss and climber studies.
+
+The labs remember your selection on this device. Use `?q=2` for Ultra, `?q=1` for High or `?q=0` for Eco in a shared link. Add `?gl` to try WebGL 2. Library defaults stay on High.
 
 | Command | Result |
 | --- | --- |

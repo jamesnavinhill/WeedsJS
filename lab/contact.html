@@ -60,12 +60,15 @@ header,footer{padding:9px 14px}button,select{font-size:13px;padding:0 11px}h1{fo
  main:after{left:0;top:50%;height:1px;width:100%}
  .half{width:100%;bottom:50%}#second{left:0;bottom:0}
 }
+#quality{color:#e2ecbb;font-variant-numeric:tabular-nums}
+@media(max-width:900px){#title{display:none}header #quality{font-size:12px;padding-inline:6px}}
+@media(max-width:385px){header .set{gap:4px}header button{padding-inline:7px}header #quality{height:31px}}
 </style></head>
 <body>
 <header>
 <div class="set"><h1><a href="./index.html" title="Back to the field lab">WeedsJS</a></h1><small id="title">Contact lab</small></div>
 <nav aria-label="Plant"><button data-plant="grass">Meadow</button><button data-plant="spelt">Spelt</button><button data-plant="maize">Maize</button><button data-plant="tobacco">Tobacco</button></nav>
-<div class="set"><button class="solid" id="mask" aria-pressed="false">X-ray</button><button class="solid" id="toggle">Pause</button></div>
+<div class="set"><select id="quality" aria-label="Quality"></select><button class="solid" id="mask" aria-pressed="false">X-ray</button><button class="solid" id="toggle">Pause</button></div>
 </header>
 <main id="stage" aria-label="Drag horizontally to move the contact through both fields">
 <div id="status">Preparing both plots…</div>

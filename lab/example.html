@@ -16,12 +16,14 @@ label{display:flex;align-items:center;gap:7px;flex:1}
 output{color:#def4b1;font-variant-numeric:tabular-nums}
 @media(max-width:550px){header{padding:12px}h1{font-size:22px}aside{gap:9px;padding:10px 12px;font-size:12px;bottom:12px}button,select{padding:7px 10px}.row,#surface{gap:8px}#surface label{font-size:11px}}
 @media(max-width:380px){button{padding:6px 7px}.row{gap:5px}input{width:24vw}#surface{gap:6px}}
+#quality{color:#e2ecbb;font-variant-numeric:tabular-nums}
+@media(max-width:550px){#plant{max-width:39vw}#quality{padding-inline:5px}header{gap:6px}h1{font-size:19px;white-space:nowrap}}
 </style></head>
 <body>
 <header><h1>Light study</h1><select id="plant" aria-label="Plant">
 <optgroup label="Grass"><option value="meadow">Wild Meadow</option><option value="painterly">Painterly</option><option value="lawn">Lawn</option></optgroup>
 <optgroup label="Biomes"><option value="wildflowers">Wildflowers</option><option value="hayfield">Summer meadow</option><option value="dry">Dry grassland</option><option value="floodplain">Floodplain</option><option value="reeds">Reed bed</option><option value="thicket">Bramble edge</option><option value="tracks">Field tracks</option><option value="garden">Cottage garden</option></optgroup>
-</select></header>
+</select><select id="quality" aria-label="Quality"></select></header>
 <aside aria-label="Sun and surface">
 <div class="row"><label>Sun <input id="sun" type="range" min="-95" max="95" value="-24" step="1"></label>
 <button id="shadow" aria-pressed="true">Shadows on</button><button id="pause">Pause</button></div>

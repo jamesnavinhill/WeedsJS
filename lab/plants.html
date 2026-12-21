@@ -181,6 +181,11 @@ body.editing #guides circle{r:10px}
  .controls{margin-top:8px;padding:8px 10px;gap:6px 9px}
  footer{padding-top:47px}#links{font-size:11px}
 }
+#quality{color:#e2ecbb;font-variant-numeric:tabular-nums}
+@media(max-width:960px){header .tools{gap:5px}header .tools select,header .tools button{padding-inline:9px}}
+@media(max-width:540px){.brand a{padding-left:6px}header .tools select,header .tools button{padding-inline:6px}}
+@media(max-width:400px){.brand a{font-size:0}.brand a::after{content:"↗";font-size:14px}}
+@media(max-width:355px){header{padding-inline:7px;column-gap:4px}header .tools{gap:3px}header #pause{min-width:55px}header .tools select,header .tools button{font-size:11px;padding-inline:4px}.brand{gap:2px}.brand strong{font-size:19px}}
 </style></head>
 <body>
 <main id="stage" aria-label="Interactive plant preview"></main>
@@ -188,7 +193,7 @@ body.editing #guides circle{r:10px}
 <header>
  <div class="brand"><strong>WeedsJS</strong><a href="./index.html">Field lab ↗</a></div>
  <nav id="mode" aria-label="View"><button id="habitats" aria-pressed="true">Habitats</button><button id="specimens" aria-pressed="false">Specimens</button></nav>
- <div class="tools"><select id="light" aria-label="Lighting"><option value="noon">Daylight</option><option value="sunset">Sunset</option><option value="cloud">Cloudy</option></select><button id="pause" class="mix">Pause</button></div>
+ <div class="tools"><select id="quality" aria-label="Quality"></select><select id="light" aria-label="Lighting"><option value="noon">Daylight</option><option value="sunset">Sunset</option><option value="cloud">Cloudy</option></select><button id="pause" class="mix">Pause</button></div>
 </header>
 <div id="hint"><span>Drag to orbit · Scroll to zoom</span><button id="reset">Reset</button></div>
 <aside id="dormant" hidden><span>Out of season</span><button id="wake">Show in season</button></aside>
@@ -229,7 +234,7 @@ body.editing #guides circle{r:10px}
   </div>
   <div class="dock mix">
     <nav id="sites" aria-label="Select habitat"><button id="prevSite" aria-label="Previous habitat">←</button><select id="habitat" aria-label="Habitat"></select><button id="nextSite" aria-label="Next habitat">→</button></nav>
-    <div class="tools"><span id="stats"></span><select id="quality" aria-label="Quality"><option value="1">High</option><option value="0">Eco</option></select></div>
+    <div class="tools"><span id="stats"></span></div>
   </div>
   <div class="dock solo" id="sample">
     <nav aria-label="Select plant"><button id="prev" aria-label="Previous plant">←</button><select id="catalog" aria-label="Plant"></select><button id="next" aria-label="Next plant">→</button></nav>

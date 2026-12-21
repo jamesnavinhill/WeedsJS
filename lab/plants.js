@@ -1,5 +1,6 @@
 import {cropSets,families} from './crop-sets.js'
 import * as T from 'three/webgpu'
+import {bindQuality} from './quality.js'
 import {plantCatalog,plantSeasons,sampleClimberPath} from 'weedsjs'
 import {habitats,buildHabitat,buildSpecimen,housePath} from './stages.js'
 import {harvestSites} from './harvest.js'
@@ -25,9 +26,8 @@ const formal=()=>!species&&site==='formal'
 const hedging=()=>plantCatalog[species]?.group==='hedge'
 const standing=own(habitats,params.get('site'))?params.get('site'):'pasture'
 let site=standing,species=own(plantCatalog,params.get('species'))?params.get('species'):null
-const defaultLod=name=>plantCatalog[name]?.kingdom==='Animalia'?'macro':'near'
-let lod=params.get('lod')??defaultLod(species),variant=Math.floor(param('variant',0,0,2)),wire=false
-let pause=params.has('pause'),quality=params.get('q')==='0'?0:1
+let variant=Math.floor(param('variant',0,0,2)),wire=false
+let pause=params.has('pause')
 let growth=param('growth',100,0,100)/100
 const cutHeight=()=>species?plantCatalog[species].profile.cutHeight??.022:site==='hayfield'?.035:.022
 const defaultSeason=key=>habitats[key]?.season??'peak'
@@ -59,6 +59,14 @@ let world,path=housePath(),editing=false
 let seconds=2.21,last=0,frame=0,growing=false,refresh=false
 const display=await createDisplay($('#stage'),params.has('gl'))
 const {scene,camera,canvas}=display
+let quality=bindQuality(display.renderer,params,level=>{
+  quality=level
+  if(species&&!pinned)lod=defaultLod(species)
+  prepare(false)
+  display.setQuality(quality,$('#light').value)
+})
+const defaultLod=name=>quality===2?plantCatalog[name]?.lods.at(-1):plantCatalog[name]?.kingdom==='Animalia'?'macro':'near'
+let pinned=params.has('lod'),lod=params.get('lod')??defaultLod(species)
 const data=canvas.dataset
 const select=(id,active)=>$(id).setAttribute('aria-pressed',String(active))
 const label=(id,value)=>{$(id).textContent=value}
@@ -108,7 +116,6 @@ function stepSite(by){showSite(sites[(sites.indexOf(site)+sites.length+by)%sites
 $('#prevSite').onclick=()=>stepSite(-1)
 $('#nextSite').onclick=()=>stepSite(1)
 $('#light').value=['cloud','sunset','noon'].includes(params.get('light'))?params.get('light'):'noon'
-$('#quality').value=String(quality)
 $('#wind').value=String(wind*100)
 
 function labels(){
@@ -182,7 +189,7 @@ function url(){
   if(hedging())p.set('shape',shape)
   if(formal()||species==='climbingRose')p.set('bloom',bloom)
   if(pause)p.set('pause','')
-  if(!quality)p.set('q',0)
+  if(params.has('q')||params.has('eco'))p.set('q',quality)
   if(season!==(species?'peak':defaultSeason(site)))p.set('season',season)
   if(fruit!==1)p.set('fruit',Math.round(fruit*100))
   if(wide)p.set('wide','')
@@ -252,7 +259,7 @@ function prepare(reset=true){
     const tiers=[...plantCatalog[species].lods].reverse()
     if(plantCatalog[species].stand)tiers.push('stand')
     for(const tier of tiers){
-      const el=button($('#lod'),tier[0].toUpperCase()+tier.slice(1),tier,()=>{lod=tier;prepare(false)})
+      const el=button($('#lod'),tier[0].toUpperCase()+tier.slice(1),tier,()=>{lod=tier;pinned=true;prepare(false)})
       el.setAttribute('aria-pressed',String(lod===tier))
     }
   }else{
@@ -297,7 +304,7 @@ function showPlant(name,match=false){
   underground=match&&rootBed()&&underground&&plantCatalog[name].profile.harvest==='lift'
   species=name;age=match?age:ageFor(name);growth=match&&plantCatalog[name].profile.basal?growth:1
   season=match?season:'peak';fruit=match?fruit:1;wide=false
-  variant=0;lod=defaultLod(name)
+  variant=0;pinned=false;lod=defaultLod(name)
   growing=false;editing=false;prepare()
 }
 function showSite(name){
@@ -419,7 +426,6 @@ $('#wide').onclick=()=>{
   wide=!wide;display.distance(wide);labels();url();request(true)
 }
 $('#light').onchange=e=>{display.light(e.target.value);url();request(true)}
-$('#quality').onchange=e=>{quality=Number(e.target.value);prepare()}
 $('#scale').onchange=e=>{
   scale=e.target.value;world.setScale(scale)
   labels();url();request(true)

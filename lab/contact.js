@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {bindQuality,labRatio} from './quality.js'
 import {
   Fn,abs,attribute,clamp,dot,float,fwidth,max,mix,normalView,positionGeometry,positionLocal,
   positionWorld,sin,smoothstep,uniform,varying,vec2,vec3,vec4
@@ -9,6 +10,10 @@ import {labBackdrop} from './horizon.js'
 const $=q=>document.querySelector(q),q=new URLSearchParams(location.search),stage=$('#stage')
 const r=new T.WebGPURenderer({antialias:true,forceWebGL:q.has('gl')})
 await r.init()
+let quality=bindQuality(r,q,level=>{
+  quality=level
+  resize();rebuild(true)
+})
 r.autoClear=false
 const canvas=r.domElement
 stage.append(canvas)
@@ -34,7 +39,7 @@ function surfaceAt(x,z,out){
 }
 function resize(){
   const rect=stage.getBoundingClientRect()
-  const factor=Math.min(1.5,devicePixelRatio,1800/rect.width,1160/rect.height)
+  const factor=labRatio(quality,rect.width,rect.height,Math.min(1.5,devicePixelRatio,1800/rect.width,1160/rect.height))
   w=2*Math.ceil(rect.width*factor/2);h=2*Math.ceil(rect.height*factor/2)
   stacked=matchMedia('(max-aspect-ratio:4/5)').matches
   pw=stacked?w:w/2;ph=stacked?h/2:h
@@ -129,7 +134,7 @@ function plot(improved){
   const atEdge=plant!=='grass'&&!q.has('dense')
   const edge=plant==='spelt'?.245:.084
   const densityAt=atEdge?(x,z)=>z>edge+.035*Math.sin(x*3.1)?0:mask?mask.densityAt(x,z):1:mask?.densityAt
-  const options={extent:10,distance:11,seed:Number(q.get('seed'))||713,quality:q.has('eco')?0:1,
+  const options={extent:10,distance:11,seed:Number(q.get('seed'))||713,quality,
     castShadow:false,receiveShadow:false,densityAt,heightScaleAt:mask?.heightScaleAt,
     contacts:improved&&!still&&!leaves?controller:null,surfaceAt:grade?surfaceAt:null}
   if(leaves){
@@ -211,7 +216,7 @@ function plot(improved){
   }
   return {view,release}
 }
-function rebuild(){
+function rebuild(keepTime=false){
   for(const s of scenes)s.release()
   small=motion==='roll';still=motion==='fixed';leaves=motion==='leaves'
   duo=motion==='pass'||motion==='slope'
@@ -224,12 +229,15 @@ function rebuild(){
     id,radius,height,normal:[-grade,1,-grade*.22],sample:{}
   }))
   scenes=[plot(false),plot(true)]
-  stageTime=still?1:duo?.54:.031
-  hold=null;phaseOffset=0;first=true
+  if(!keepTime){
+    stageTime=still?1:duo?.54:.031
+    hold=null;phaseOffset=0
+  }
+  first=true
   $('#walk').value=motion
   const destination=plant==='grass'?'look=0':'crop='+plant
   $('#field').href='./index.html?contacts&view=near&light=noon&'+destination+(leaves?'&leaves':'')+
-    (q.has('gl')?'&gl':'')+(q.has('eco')?'&q=0':'')
+    (q.has('gl')?'&gl':'')+'&q='+quality
   for(const el of buttons)el.setAttribute('aria-pressed',String(plant===el.dataset.plant))
   $('#nameA').textContent=still?'Unmasked roots':leaves?'Free growth':duo?'One contact point':'Point contact'
   $('#nameB').textContent=still?'Root clearance':leaves?'Leaf spacing':small?'Swept sphere':duo?'Two capsules':'Swept capsule'
@@ -276,18 +284,22 @@ function render(dt,reset=false){
   $('#status').hidden=true
 }
 function request(){
-  if(!document.hidden&&!raf)raf=requestAnimationFrame(draw)
+  if(!document.hidden&&!raf){
+    canvas.dataset.loopRunning='true'
+    raf=requestAnimationFrame(draw)
+  }
 }
 function draw(stamp){
   raf=0
   if(document.hidden)return
   const dt=previousStamp?(stamp-previousStamp)*.001:0
-  if(previousStamp&&dt<1/(q.has('eco')?30:60)-.00039){request();return}
+  if(previousStamp&&dt<1/(quality?60:30)-.00039){request();return}
   previousStamp=stamp
   if(!paused&&hold==null)stageTime+=Math.min(.048,dt)
   const frozen=paused&&hold==null
   render(frozen?0:Math.min(dt,.048),first||(!frozen&&dt>.20))
   if(!paused&&hold==null)request()
+  else canvas.dataset.loopRunning='false'
 }
 function pause(){
   paused=!paused

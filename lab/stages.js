@@ -335,7 +335,7 @@ export function buildHabitat(key,options){
   const rowSpacing=2.25
   const spread=pond?7.4:key==='hayfield'?8.1:spring?5.4:bed?6.6:lane?7.4:key==='winterEdge'||key==='backwater'?8.8:source.range
   const world=add(createBiome({...common,biome:low?'pasture':pond?'pond':key,
-    castShadow:quality===1,extent:wall?4:spread,distance:wall?7:source.range,
+    castShadow:quality>0,extent:wall?4:spread,distance:wall?7:source.range,
     density:wall?.65:edge?1.19:spring?.79:pond?1.16:1.02,flowers:wall?.45:pond?1.38:waterSide?1.43:lane?1.68:key==='hayfield'?.86:1.04,
     heightAt:box?undefined:heightAt,edgeAt:edge?track:waterSide?rim:bed?bedEdge:key==='winterEdge'?(x,z)=>1.36-z*.73+.19*Math.sin(x*2+z*.44):undefined,
     width:bed?1.94:undefined,rowSpacing,
@@ -349,7 +349,7 @@ export function buildHabitat(key,options){
   else land(key,group,world,heightAt,span,assets)
   let vines
   if(lane)vines=add(createVineyard({...common,training:'y',growth:season==='spring'?.245:growth,
-    rowSpacing,extent:spread,distance:source.range,heightAt,castShadow:quality===1}))
+    rowSpacing,extent:spread,distance:source.range,heightAt,castShadow:quality>0}))
   const ripples=pond?pondSurface(group,assets):null
   if(waterSide&&!pond)water(group,assets)
   if(wall)gateway(group,assets,add,path,common)

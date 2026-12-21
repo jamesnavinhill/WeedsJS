@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {attribute,texture,positionGeometry,positionWorld,uniform,vec2,vec3,cos,sin,mix} from 'three/tsl'
+import {attribute,texture,positionGeometry,normalGeometry,positionWorld,uniform,vec2,vec3,cos,sin,mix} from 'three/tsl'
 import {createBiome,biomeProfiles,plantCatalog,getPlantMap,random} from 'weedsjs'
 
 export const lagoon={submerged:true,title:'Lagoon meadow',species:biomeProfiles.lagoon.species,
@@ -82,7 +82,7 @@ export function buildLagoon({seed,quality,age,growth,season},biome='lagoon'){
   const field=createBiome({biome,seed,quality,maturity:age,growth,season,
     heightAt:bed,surfaceAt:garden?gardenSurface:undefined,waterLevel:1.75,channelAt:channel,extent:6.5,distance:site.range,
     density:garden?1.536:(quality?1.2:.88)*(site===reef?1.22:1),
-    macroAt:garden&&quality?1.04:0,standAt:garden&&quality?5.84:undefined,castShadow:!!quality})
+    macroAt:quality===2?2.36:garden&&quality?1.04:0,standAt:garden&&quality?quality===2?7.2:5.84:undefined,castShadow:!!quality})
   const group=field.group
   const size=20,steps=garden?208:166,geo=new T.PlaneGeometry(size,size,steps,steps).rotateX(-Math.PI/2)
   const p=geo.attributes.position,cover=new T.BufferAttribute(new Float32Array(p.count),1)
@@ -124,8 +124,9 @@ export function buildLagoon({seed,quality,age,growth,season},biome='lagoon'){
   }
   geo.setAttribute('sward',cover)
   geo.computeVertexNormals()
-  const inspect=garden&&quality===1
+  const inspect=garden&&quality>0||biome==='reef'&&quality===2
   const map=sunlight(inspect?getPlantMap('reefSkin'):null),phase=uniform(0)
+  if(quality===2)map.anisotropy=4
   const world=positionWorld.xz
   const uv=world.add(positionWorld.y.mul(vec2(.48,.22))).mul(.36)
   const shift=vec2(sin(uv.y.mul(14).add(phase)),cos(uv.x.mul(12).sub(phase))).mul(.018)
@@ -155,8 +156,11 @@ export function buildLagoon({seed,quality,age,growth,season},biome='lagoon'){
       m.colorNode=m.colorNode.mul(focus.mul(garden?.5:.71).add(1))
       if(inspect&&plantCatalog[mesh.userData.species]?.kingdom==='Animalia'){
         const p=positionGeometry
-        const local=vec2(p.x.add(p.y.mul(.44)),p.z.add(p.y.mul(.81))).mul(4.66)
-        const micro=texture(map,local)
+        let micro
+        if(quality===2){
+          const q=p.mul(5.62),n=normalGeometry.normalize(),w=n.mul(n)
+          micro=texture(map,q.yz).mul(w.x).add(texture(map,q.xz).mul(w.y)).add(texture(map,q.xy).mul(w.z))
+        }else micro=texture(map,vec2(p.x.add(p.y.mul(.44)),p.z.add(p.y.mul(.81))).mul(4.66))
         m.colorNode=m.colorNode.mul(micro.b.mul(.91).add(micro.a.mul(.47)).add(.294))
       }
       lit.add(m)

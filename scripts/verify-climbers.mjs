@@ -30,6 +30,8 @@ try{
     const start=await idle()
     assert.equal(start.backend,gl?'WebGL 2':'WebGPU')
     assert.ok(+start.leaves>240)
+    assert.equal(start.quality,gl?'high':'ultra')
+    if(!gl)assert.equal(start.lod,'near')
     await page.waitForTimeout(140)
     assert.equal((await data()).frames,start.frames)
     for(const [site,species,view] of [['wall','ivy','back'],['corner','virginiaCreeper','detail'],
@@ -50,6 +52,14 @@ try{
       const replica=createWallPlant(opts)
       assert.equal(replica.outline.leaves,+d.leaves)
       replica.dispose()
+    }
+    const q=await page.inputValue('#quality')
+    for(const level of ['0','2',...(q==='2'?[]:[q])]){
+      const before=await data()
+      await page.selectOption('#quality',level)
+      const now=await idle(+before.frames)
+      assert.equal(now.leaves,before.leaves)
+      if(level==='2')assert.equal(now.lod,'near')
     }
     const dense=await data()
     await slider('density',43)

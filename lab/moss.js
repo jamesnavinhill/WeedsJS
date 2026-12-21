@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {bindQuality,labRatio} from './quality.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createSurfaceCover,surfaceProfiles} from 'weedsjs'
 import {studio,habitat,substrate,localModel} from './moss-scene.js'
@@ -10,7 +11,7 @@ const supports=all('[data-site]'),actions=all('[data-tool]'),views=all('[data-vi
 const species=['mix',...Object.keys(surfaceProfiles)]
 const names=['Mix','Cushion','Feather','Star','Silver','Gold','Reindeer']
 const labels=['Mixed colony',...Object.values(surfaceProfiles).map(p=>p.label)]
-const eco=q.has('eco'),seed=Number.isSafeInteger(+q.get('seed'))&&q.has('seed')?+q.get('seed'):713
+const seed=Number.isSafeInteger(+q.get('seed'))&&q.has('seed')?+q.get('seed'):713
 const value=id=>Number($('#'+id).value)/100
 const options=()=>({wetness:value('wetness'),shade:value('shade')})
 let chosen=species.includes(q.get('species'))?q.get('species'):'mix'
@@ -62,7 +63,8 @@ const orbit=new OrbitControls(camera,canvas)
 orbit.enableDamping=false;orbit.enablePan=false;orbit.zoomSpeed=.84
 orbit.maxPolarAngle=Math.PI*.504
 orbit.mouseButtons.RIGHT=T.MOUSE.ROTATE
-const refresh=studio(renderer,scene,eco)
+const refresh=studio(renderer,scene)
+let quality
 function pick(id){
   tool=id
   for(const el of actions)el.setAttribute('aria-pressed',el.dataset.tool===id)
@@ -123,7 +125,7 @@ function frameView(){
 function resize(){
   const {clientWidth:w,clientHeight:h}=stage
   camera.aspect=w/Math.max(h,1);camera.updateProjectionMatrix()
-  renderer.setPixelRatio(Math.min(eco?1:1.75,devicePixelRatio,Math.sqrt((eco?1.12e6:2.47e6)/Math.max(w*h,1))))
+  renderer.setPixelRatio(labRatio(quality,w,h,Math.min(1.75,devicePixelRatio,Math.sqrt(2.47e6/Math.max(w*h,1)))))
   renderer.setSize(Math.max(w,1),Math.max(h,1),false)
   if(views.some(el=>el.getAttribute('aria-pressed')==='true'))frameView()
   request()
@@ -182,7 +184,7 @@ function draw(now){
   cover.update(camera)
   const {lod,triangles,draws,tufts,samples,coverage,updates}=cover.stats
   if(cover.field.revision!==shadowVersion||lod!==lastLod||lod==='near'){
-    refresh(size,value('shade'));lastLod=lod;shadowVersion=cover.field.revision
+    refresh(size,value('shade'),quality);lastLod=lod;shadowVersion=cover.field.revision
   }
   renderer.render(scene,camera)
   const title=canvas.dataset.backend+' · '+lod+' · '+triangles.toLocaleString('en-US')+' triangles'
@@ -231,10 +233,24 @@ function conditions(){
   commands.push(['climate',value('wetness'),value('shade')])
   request()
 }
+function detail(){
+  return quality===2?{maxTufts:9500,detailDensity:3650,near:4.7,far:13}:
+    {maxTufts:quality?4240:0,detailDensity:2074,near:3.083,far:9.85}
+}
+function changeQuality(level){
+  quality=level
+  if(cover){
+    // Reuse the painted field, including hand edits and undo snapshots.
+    const next=createSurfaceCover({surface:model.mesh,field:cover.field,...initial,...detail()})
+    model.mesh.add(next.group)
+    cover.dispose();cover=next
+    shadowVersion=-1;selectLOD();remember()
+  }
+  resize()
+}
 function settings(site){
   return {seed,coverage:({stone:.534,root:.487,wall:.448,custom:.498})[site],species:chosen,
-    ...options(),spacing:eco?.052:.034,maxTufts:eco?0:4240,detailDensity:2074,
-    near:3.083,far:9.85,castShadow:true}
+    ...options(),spacing:quality?.034:.052,...detail(),castShadow:true}
 }
 async function load(siteName,file){
   const token=++version
@@ -350,7 +366,7 @@ function end(e){
 }
 function recipe(){
   const custom=site==='custom'
-  const setup={...initial}
+  const setup={...initial,...detail()}
   const last=commands.findLastIndex(([type])=>type==='fill')
   if(last>=0){
     const [,species,coverage]=commands[last]
@@ -458,6 +474,7 @@ document.addEventListener('visibilitychange',()=>{
 async function start(){
   try{
     await renderer.init()
+    quality=bindQuality(renderer,q,changeQuality)
     stage.prepend(canvas)
     canvas.dataset.backend=renderer.backend.isWebGPUBackend?'WebGPU':'WebGL 2'
     pick('paint');resize()

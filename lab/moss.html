@@ -158,6 +158,11 @@ input[type=range]{accent-color:var(--lime);width:100%;margin:12px 0 0;display:bl
  main nav{top:8px;padding:3px}main button,main select{height:27px;font-size:11px}
  #tools button{padding:0 9px}
 }
+#quality{color:#e2ecbb;font-variant-numeric:tabular-nums}
+#quality{appearance:auto;margin:0;padding:0 10px;background:#1b2c25;border:1px solid var(--line);border-radius:24px}
+@media(max-width:1020px){#quality{font-size:12px;height:30px;padding:0 5px}}
+@media(max-width:455px){.brand small{display:none}}
+@media(max-width:355px){header{padding-inline:7px}.brand a{font-size:21px}#grow{min-width:65px;padding:0 6px}#undo,#reset{width:29px}#quality{padding-inline:3px}}
 </style></head>
 <body>
 <header>
@@ -169,7 +174,7 @@ input[type=range]{accent-color:var(--lime);width:100%;margin:12px 0 0;display:bl
 <button id="open" title="Open a local static GLB mesh"><svg viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Open GLB</button>
 </nav>
 <div class="pair">
-<button id="undo" aria-label="Undo" title="Undo the last change" disabled><svg viewBox="0 0 24 24"><path d="M4 11h10a5 5 0 0 1 0 10H9M9 5l-6 6 6 6"/></svg>Undo</button>
+<select id="quality" aria-label="Quality"></select><button id="undo" aria-label="Undo" title="Undo the last change" disabled><svg viewBox="0 0 24 24"><path d="M4 11h10a5 5 0 0 1 0 10H9M9 5l-6 6 6 6"/></svg>Undo</button>
 <button id="reset" aria-label="Reset" title="Reset this surface"><svg viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2.4 7.1"/></svg>Reset</button>
 <button id="grow" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor"><path class="start" d="M6 4v16l13-8Z" fill="currentColor"/><path class="pause" d="M8 5v14m8-14v14" stroke-width="4"/></svg><span>Grow</span></button>
 </div></header>

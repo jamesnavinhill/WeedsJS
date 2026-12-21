@@ -167,7 +167,7 @@ export function createVineyard(options={}){
   const half=Math.floor(extent/pitch+(double?1e-8:.27)),nRows=Math.floor(extent/row+.5)
   const nBays=Math.ceil(half/span),reach=Math.ceil(distance/bay)+1
   const across=Math.ceil(distance/row)+1
-  const near=quality?1.52:1.10,mid=quality?5.08:3.85
+  const near=quality===2?3.45:quality?1.52:1.10,mid=quality===2?7.3:quality?5.08:3.85
   const batches=[]
   const frustum=new T.Frustum(),clip=new T.Matrix4(),previous=new T.Matrix4(),box=new T.Box3()
   const active=new Map(),placed=new Set()

@@ -1,12 +1,17 @@
 import {cropSets,families} from './crop-sets.js'
 // Independent host. No lab assets, controls, terrain or lighting helpers.
 import * as T from 'three/webgpu'
+import {bindQuality,labRatio} from './quality.js'
 import {positionLocal} from 'three/tsl'
 import {createGrass,createCrop,createHopYard,createWildflowers,cropProfiles,createBiome,createVineyard,biomeProfiles,arableProfiles,plantCatalog,vineyardProfile} from 'weedsjs'
 
 const query=new URLSearchParams(location.search)
 const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:query.has('gl'),trackTimestamp:query.has('bench')})
 await renderer.init()
+let quality=bindQuality(renderer,query,level=>{
+  quality=options.quality=level
+  resize();populate()
+})
 document.body.append(renderer.domElement)
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
@@ -48,14 +53,13 @@ scene.add(sky,sun,sun.target)
 sun.castShadow=true
 Object.assign(sun.shadow.camera,{left:-7,right:7,bottom:-7,top:7,near:.1,far:30})
 sun.shadow.camera.updateProjectionMatrix()
-sun.shadow.mapSize.set(1024,1024)
 sun.shadow.normalBias=.012
 sun.shadow.bias=-.0002
 // Static objects cast shadows, moving blades only receive. Update on light changes.
 sun.shadow.autoUpdate=false
 // The only scene-specific input is terrain and a footprint mask.
 const options={
-  extent:6, seed:144, heightAt,
+  extent:6, seed:144, heightAt, quality,
   densityAt:(x,z)=>blocks.some(([a,b,w])=>Math.abs(x-a)<w/2&&Math.abs(z-b)<.33)?0:1
 }
 const plant=document.querySelector('#plant')
@@ -98,6 +102,7 @@ function framePlot(){
   camera.updateProjectionMatrix()
 }
 function populate(){
+  sun.shadow.mapSize.setScalar(quality===2?2048:1024)
   meadow?.dispose()
   const name=plant.value,flowers=name==='wildflowers'
   const biome=name==='hayfield'?'meadow':name==='meadow'?null:name
@@ -141,7 +146,7 @@ function draw(now){
   frame=0
   if(document.hidden)return
   const gap=now-last
-  if(gap<1000/60-.4){request();return}
+  if(gap<1000/(quality?60:30)-.4){request();return}
   last=now
   if(!paused)time+=Math.min(.05,gap*.001)
   meadow.update(camera,time,.62)
@@ -179,7 +184,7 @@ pause.onclick=()=>{
 function resize(){
   camera.aspect=innerWidth/innerHeight
   framePlot()
-  renderer.setPixelRatio(Math.min(1.5,devicePixelRatio))
+  renderer.setPixelRatio(labRatio(quality,innerWidth,innerHeight,Math.min(1.5,devicePixelRatio)))
   renderer.setSize(innerWidth,innerHeight,false)
   request()
 }

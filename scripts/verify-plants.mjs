@@ -251,6 +251,15 @@ try{
   await p.selectOption('#quality','0');await idle()
   await p.selectOption('#light','sunset');await shot('evening')
   await p.click('#specimens')
+  assert.ok(await p.isVisible('#quality'))
+  await p.selectOption('#quality','2')
+  for(const name of ['maize','bramble','seaAnemone']){
+    await p.selectOption('#catalog',name)
+    assert.equal((await idle()).lod,'macro')
+  }
+  await p.click('#lod [data-key=far]')
+  await p.selectOption('#quality','0')
+  assert.equal((await idle()).lod,'far','an explicit tier survives a quality switch')
   assert.equal(await p.locator('#catalog option').count(),Object.keys(plantCatalog).length)
   for(const [key,info] of Object.entries(plantCatalog)){
     await p.selectOption('#catalog',key)

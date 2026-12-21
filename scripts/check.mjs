@@ -34,10 +34,15 @@ for(const light of ['cloud','noon','sunset']){
  await page.selectOption('#light',light)
  await page.waitForSelector('canvas[data-loop-running=false]')
 }
-await page.selectOption('#quality','0')
-await page.waitForSelector('canvas[data-loop-running=false]')
-await page.selectOption('#quality','1')
-await page.waitForSelector('canvas[data-loop-running=false]')
+const initial=await page.inputValue('#quality')
+assert.equal(initial,process.argv[2]==='gl'?'1':'2')
+const widths=[]
+for(const level of ['0',initial==='1'?'2':'1',initial]){
+ await page.selectOption('#quality',level)
+ await page.waitForSelector('canvas[data-loop-running=false]')
+ widths[level]=await page.locator('canvas').evaluate(canvas=>canvas.width)
+}
+assert.ok(widths[2]>widths[1]&&widths[1]>=widths[0])
 assert.ok(original.equals(await fieldCrop()),'Quality and light round trip changed the field')
 await page.click('[data-view=design]')
 await page.waitForFunction(()=>document.querySelector('canvas').dataset.loopRunning==='false')

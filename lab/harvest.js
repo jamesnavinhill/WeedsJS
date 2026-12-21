@@ -278,12 +278,12 @@ export function buildHarvest(biome,options={}){
       .004*Math.sin(16.13*x-6.89*z)+(.53+.29*Math.sin(x*1.54+z*.37))*smoothstep(edge,.5,4)
   }
   const world=createBiome({biome,seed,quality,maturity:age,season,growth,fruit,
-    heightAt:ground,underground:cut,castShadow:quality===1})
+    heightAt:ground,underground:cut,castShadow:quality>0})
   const group=new T.Group()
   group.add(world.group)
   const floor=earth(world.plan,ground,cut),stakes=poles(world.plan,ground)
   group.add(floor)
-  if(stakes){stakes.castShadow=quality===1;group.add(stakes)}
+  if(stakes){stakes.castShadow=quality>0;group.add(stakes)}
   // Test a small set of crown volumes only on a tap. The wind moves
   // thousands of vertices in the shader, so no geometry readback is needed.
   function plantAt(ray){

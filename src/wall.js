@@ -165,8 +165,9 @@ export function createWallPlant(options={}){
     const eye=state.update(camera,seconds,wind,contact,debug)
     const scale=u.height.value/info.height
     const d=bounds.distanceToPoint(local.copy(eye).divideScalar(scale))*scale
-    const level=!auto?0:info.profile.standAt&&d>info.profile.standAt?levels.length-1:
-      d>info.distances[0]?0:quality&&d<info.distances[1]?2:1
+    const range=quality===2?d*.5:d
+    const level=!auto?0:info.profile.standAt&&range>info.profile.standAt?levels.length-1:
+      range>info.distances[0]?0:quality&&range<info.distances[1]?2:1
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(group.matrixWorld)
     frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth)
     box.copy(bounds).expandByPoint(local.set(0,0,0)).expandByScalar(.095)

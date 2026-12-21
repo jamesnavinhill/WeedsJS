@@ -115,7 +115,8 @@ export function createHedge(options={}){
     const visible=d<distance&&u.growth.value>0&&frustum.intersectsBox(view)
     if(active)active.visible=false
     if(!visible)return
-    const next=fixed??(d>profile.standAt?'stand':d>profile.mid?'far':quality&&d<profile.detail?'near':'mid')
+    const range=quality===2?d*.53:d
+    const next=fixed??(range>profile.standAt?'stand':range>profile.mid?'far':quality&&range<profile.detail?'near':'mid')
     active=load(next)
     active.visible=true
   }

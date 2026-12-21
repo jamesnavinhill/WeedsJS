@@ -224,7 +224,7 @@ function roots(group,assets,quality){
     normals.setXYZ(a,n.x,n.y,n.z);normals.setXYZ(b,n.x,n.y,n.z)
   }
   const support=new T.Mesh(geo,material(true,assets))
-  support.castShadow=quality===1;support.receiveShadow=true
+  support.castShadow=quality>0;support.receiveShadow=true
   support.name='Root crossing'
   group.add(support);assets.push(geo)
   return support
@@ -249,7 +249,7 @@ export function buildWoodland(options){
   const {age,quality,seed,growth,season}=options
   const group=new T.Group(),assets=[],layers=[],large=[]
   const rng=random(seed)
-  const common={quality,seed,growth,maturity:age,wetness:.14,season:season??'peak',heightAt:floorAt,castShadow:quality===1}
+  const common={quality,seed,growth,maturity:age,wetness:.14,season:season??'peak',heightAt:floorAt,castShadow:quality>0}
   function add(layer){
     layers.push(layer)
     group.add(layer.group)

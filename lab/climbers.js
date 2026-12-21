@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {bindQuality,labRatio} from './quality.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createWallPlant,plantTaxa} from 'weedsjs'
 import {guide,landscape,habits,cameraView} from './climber-stage.js'
@@ -17,11 +18,16 @@ const get=k=>Number($('#'+k).value)/100
 const age=()=>({spring:.187,summer:$('#species').value==='houseVine'?.835:.488,autumn:.879,winter:1})[$('#season').value]
 const settings=()=>({
   species:$('#species').value,seed,...guide(site),density:get('density'),spread:get('spread'),
-  growth:get('growth'),season:$('#season').value,maturity:age(),castShadow:true,quality:query.has('eco')?0:1
+  growth:get('growth'),season:$('#season').value,maturity:age(),castShadow:true,quality,
+  lod:quality===2?'near':undefined
 })
 
 const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:query.has('gl')})
 await renderer.init()
+let quality=bindQuality(renderer,query,level=>{
+  quality=level
+  plantNow();resize()
+})
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
 const canvas=renderer.domElement
@@ -52,7 +58,6 @@ key.position.set(-4.785,8.52,4.2)
 key.castShadow=true
 Object.assign(key.shadow.camera,{left:-2.75,right:2.75,bottom:-2.75,top:2.75,near:.5,far:25})
 key.shadow.camera.updateProjectionMatrix()
-key.shadow.mapSize.setScalar(query.has('eco')?1024:2048)
 key.shadow.bias=-.00014;key.shadow.normalBias=.0022
 key.shadow.radius=1.86;key.shadow.intensity=.93
 const rim=new T.DirectionalLight(0xffe6a3,1.579)
@@ -76,7 +81,10 @@ function queryState(){
   if(location.protocol!=='file:')history.replaceState(null,'','?'+p)
 }
 function request(){
-  if(!raf&&!document.hidden)raf=requestAnimationFrame(frame)
+  if(!raf&&!document.hidden){
+    canvas.dataset.loopRunning='true'
+    raf=requestAnimationFrame(frame)
+  }
 }
 function home(){
   manual=false
@@ -90,13 +98,14 @@ function home(){
 function resize(){
   const {width:w,height:h}=stage.getBoundingClientRect()
   if(!w||!h)return
-  const scale=Math.min(devicePixelRatio,1.75,1960/w,1320/h)
+  const scale=labRatio(quality,w,h,Math.min(devicePixelRatio,1.75,1960/w,1320/h))
   renderer.setSize(Math.round(w*scale),Math.round(h*scale),false)
   camera.aspect=w/h;camera.updateProjectionMatrix()
   if(!manual)home()
   request()
 }
 function plantNow(){
+  key.shadow.mapSize.setScalar(quality===2?3072:quality?2048:1024)
   clearTimeout(queued);queued=null
   const opts=settings(),next=createWallPlant(opts)
   plant?.dispose()
@@ -194,6 +203,7 @@ document.addEventListener('visibilitychange',()=>{
   if(raf)cancelAnimationFrame(raf)
   raf=stamp=0
   if(!document.hidden)request()
+  else canvas.dataset.loopRunning='false'
 })
 let copied
 $('#copy').onclick=async()=>{

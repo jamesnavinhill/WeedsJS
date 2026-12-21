@@ -290,6 +290,28 @@ test('changing wind advances exactly once per time step and settles to rest',()=
   assert.throws(()=>a.advance(-1),/deltaSeconds/)
 })
 
+test('Ultra retains the same lawn roots and adds the full blade only up close',()=>{
+  const counts=[]
+  for(const quality of [undefined,1,2]){
+    const grass=createGrass({style:'lawn',extent:3,quality})
+    const camera=new PerspectiveCamera()
+    camera.position.set(1.5,1,1.5)
+    grass.update(camera,0)
+    const tile=grass.group.children.find(m=>m.geometry.attributes.field.getZ(0)===1.5&&m.geometry.attributes.field.getW(0)===1.5)
+    const g=tile.geometry
+    const here=g.drawRange.count
+    const roots=Array.from(g.attributes.root.array.slice(0,8))
+    camera.position.z+=5
+    grass.update(camera,1)
+    counts.push({here,away:tile.geometry.drawRange.count,roots})
+    grass.dispose()
+  }
+  assert.deepEqual(counts[0],counts[1])
+  assert.deepEqual(counts[1].roots,counts[2].roots)
+  assert.equal(counts[2].here,2*counts[1].here)
+  assert.equal(counts[2].away,counts[1].away)
+})
+
 test('mowing and regrowing keep the root data, reuse buffers and refresh bounds',()=>{
   let samples=0
   const camera=new PerspectiveCamera()

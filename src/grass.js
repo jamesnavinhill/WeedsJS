@@ -154,17 +154,20 @@ function bladeMaterial(style, profile, u, distance){
   const tileDistance=length(vec3(u.eye.xz.sub(field.zw),altitude))
   const uniformCut=(!lawn||profile.shortRange)&&!profile.growthNode
   const basal=uniformCut?max(0,shape.w.negate()):float(0)
-  const detail=smoothstep(3.8,6.2,tileDistance)
+  const lodScale=profile.lodScale
+  const detail=lawn&&profile.fullUntil?
+    smoothstep(profile.fullUntil*.56*lodScale,profile.fullUntil*lodScale,tileDistance):
+    smoothstep(3.8*lodScale,6.2*lodScale,tileDistance)
   const cutDetail=uniformCut?float(1).sub(smoothstep(.26,.58,u.growth)):float(0)
   const simplify=max(detail,cutDetail)
   const level2=positionGeometry.y.add(positionGeometry.z.mul(simplify)), side=positionGeometry.x
-  const flatten=smoothstep(profile.shortRange?1.64:lawn?5.4:8,profile.shortRange?3.26:lawn?8.5:11,tileDistance)
+  const flatten=smoothstep((profile.shortRange?1.64:lawn?5.4:8)*lodScale,(profile.shortRange?3.26:lawn?8.5:11)*lodScale,tileDistance)
   const ring=mix(level2,min(1,level2.mul(2)),flatten)
   // Fade by actual sample distance on the far edge of each tile. Culling
   // on the CPU stays conservative and the cutoff never exposes live blades.
   const radial=length(vec3(u.eye.xz.sub(root.xz),altitude))
   const keep=smoothstep(0,1.15,field.y.sub(max(tileDistance,radial)))
-  const basalDistance=profile.shortRange?smoothstep(1.33,2.52,tileDistance):detail
+  const basalDistance=profile.shortRange?smoothstep(1.33*lodScale,2.52*lodScale,tileDistance):detail
   const basalFade=uniformCut?float(1).sub(basal.mul(max(basalDistance,smoothstep(.07,.26,u.growth)))):float(1)
   // Match the optional ground cover as the last samples thin out. Fade
   // transmission into Lambert response before blades leave the visible range.
@@ -322,6 +325,9 @@ export function createGrass(options={}){
   positive(clumpSize,'clumpSize')
   if(finite(clumping,'clumping')<0||clumping>1)throw new RangeError('clumping must be in [0,1]')
   profile.shortRange=lawn&&options.shortRange===true
+  // Scale the shader's ring collapse and the CPU draw ranges together.
+  profile.lodScale=quality===2?1.2:1
+  profile.fullUntil=lawn?(quality===2?(profile.shortRange?1.84:3.1):0):6.2
   profile.shelter=windExposureAt!=null
   profile.growthNode=growthNode
   for(const [key,fn] of Object.entries({heightAt,densityAt,heightScaleAt,windExposureAt,pigmentAt,growthNode})){
@@ -368,7 +374,7 @@ export function createGrass(options={}){
   }
   const site={x:0,z:0,layX:0,layZ:0}
   const falloff=profile.shortRange?.285:lawn?.058:.11
-  const fullRange=profile.shortRange?1.54:2.6
+  const fullRange=(profile.shortRange?1.54:2.6)*profile.lodScale
   const size=profile.shortRange?1.92:3, count=Math.ceil(extent/size)
   const candidates=Math.ceil(size*size*(quality?143:78)*(lawn?2:1)*density)
   const points=scatterPattern(candidates)
@@ -682,8 +688,9 @@ export function createGrass(options={}){
       mesh.visible=lo>0
       // The same cropped index range fills a freshly mown pasture up
       // close. Basal shoots have faded before the cheaper range takes over.
-      const closeCut=short&&d<(profile.shortRange?2.52:6.2)
-      const lod=d>=(profile.shortRange?3.26:lawn?8.5:11)?2:closeCut?3:(lawn||d>=6.2)?1:0
+      const range=d/profile.lodScale
+      const closeCut=short&&range<(profile.shortRange?2.52:6.2)
+      const lod=range>=(profile.shortRange?3.26:lawn?8.5:11)?2:closeCut?3:range>=profile.fullUntil?1:0
       if(wide&&lod===2){
         mesh.visible=false
         gather(slot,lo)

@@ -101,14 +101,14 @@ export async function localModel(file){
   }catch(e){disposeTree(scene);throw e}
 }
 
-export function studio(renderer,scene,eco){
+export function studio(renderer,scene){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   const hemi=new T.HemisphereLight(0xd0e7fd,0xe1b691,1.533)
   const sun=new T.DirectionalLight(0xffe6bc,4.087)
   sun.position.set(-2.506,3.913,1.726)
   sun.target.position.set(0,.43,0)
-  sun.castShadow=true;sun.shadow.mapSize.setScalar(eco?1024:2048)
+  sun.castShadow=true
   const span=1.856
   Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:.07,far:10})
   sun.shadow.camera.updateProjectionMatrix()
@@ -132,7 +132,8 @@ export function studio(renderer,scene,eco){
   const floor=new T.Mesh(new T.PlaneGeometry(90,90).rotateX(-Math.PI/2),mat)
   floor.position.y=-.007;floor.receiveShadow=true
   scene.add(floor)
-  return function refresh(metrics,shade){
+  return function refresh(metrics,shade,quality){
+    sun.shadow.mapSize.setScalar(quality===2?3072:quality?2048:1024)
     size.value.set(Math.max(.12,metrics.x*.514),Math.max(.12,metrics.z*.52))
     hemi.intensity=1.724-.292*shade
     sun.intensity=5.266-2.37*shade

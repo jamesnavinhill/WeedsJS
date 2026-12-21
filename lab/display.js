@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {labRatio} from './quality.js'
 import {plantCatalog} from 'weedsjs'
 import {uniform,vec3,positionWorld,normalWorldGeometry,cameraPosition,normalize,length,dot,mix,smoothstep,fog} from 'three/tsl'
 import {labBackdrop} from './horizon.js'
@@ -44,7 +45,6 @@ export async function createDisplay(container,gl){
   const fill=new T.HemisphereLight(),sun=new T.DirectionalLight()
   scene.add(sky,fill,sun,sun.target)
   sun.shadow.autoUpdate=false
-  sun.shadow.mapSize.set(1536,1536)
   sun.shadow.radius=1.5
   sun.shadow.bias=-.00015
   const focus=new T.Vector3(),eye=new T.Vector3()
@@ -124,7 +124,8 @@ export async function createDisplay(container,gl){
     sun.shadow.normalBias=radius*(specimen?.0023:.0016)
     sun.shadow.intensity=mode==='cloud'?.37:forest?.93:bed?.867:.76
     sun.shadow.radius=bed?garden==='overhead'?1.5:2.87:specimen?2.36:1.5
-    sun.castShadow=quality===1||specimen
+    sun.shadow.mapSize.setScalar(quality===2?3072:1536)
+    sun.castShadow=quality>0||specimen
     sun.target.position.copy(focus)
     const z=specimen?.77:key==='formal'?.41:bed&&!evening?.47:wall?.65:evening?-.85:-.39
     if(forest)sun.position.set(evening?.067:.62,evening?.375:1.24,-1)
@@ -240,7 +241,7 @@ export async function createDisplay(container,gl){
     }
     camera.setViewOffset(innerWidth,innerHeight,x,Math.round(innerHeight*offset),innerWidth,innerHeight)
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(quality?1.5:1,devicePixelRatio))
+    renderer.setPixelRatio(labRatio(quality,innerWidth,innerHeight,Math.min(1.5,devicePixelRatio)))
     renderer.setSize(innerWidth,innerHeight,false)
     if(subject)frameSpecimen(subject)
     else place()
@@ -281,6 +282,7 @@ export async function createDisplay(container,gl){
     canvas.dataset.backend=renderer.backend.isWebGPUBackend?'WebGPU':'WebGL 2'
   }
   return {renderer,scene,camera,canvas,setup,draw,drag,light(mode){light(mode);place()},resize,frameSpecimen,
+    setQuality(q,mode){quality=q;light(mode);resize()},
     range:()=>camera.position.distanceTo(focus),
     distance(active){
       orbit.copy(home)

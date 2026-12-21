@@ -570,12 +570,13 @@ function createStand(species,profile,options){
     return value
   }
   if(profile.basal)u.cut=uniform(cutHeight(options.cutHeight??profile.cutHeight??.022))
-  const detail=profile.detail*(quality?1:.66),mid=profile.mid*(quality?1:.76)
+  const ultra=quality===2
+  const detail=profile.detail*(ultra?1.42:quality?1:.66),mid=profile.mid*(ultra?1.23:quality?1:.76)
   // Reef close-ups are opt-in. The radius is in metres at nominal size,
   // and a large colony can fill the lens from a little farther away.
   const inspect=profile.kingdom==='Animalia'&&options.macroAt!=null&&options.macroAt!==false&&options.macroAt!==0
   const close=inspect?positive(options.macroAt,'macroAt'):
-    maize?(quality?1.82:1.16):species==='bramble'?(quality?1.94:1.46):0
+    maize?(ultra?2.95:quality?1.82:1.16):species==='bramble'?(ultra?3.1:quality?1.94:1.46):0
   const focusHeight=inspect?.54:maize?.49:.78
   const wide=distance>22
   const fixed=options.roots==null?null:placedRoots(options.roots,options,3,distance,profile.submerged)

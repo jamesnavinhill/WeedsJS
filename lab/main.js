@@ -1,5 +1,6 @@
 import {cropSets,families} from './crop-sets.js'
 import * as T from 'three/webgpu'
+import {bindQuality,labRatio} from './quality.js'
 import {positionLocal} from 'three/tsl'
 import {labBackdrop} from './horizon.js'
 import {createGrass,createCrop,createPlantContacts,createHopYard,cropProfiles,createBiome,biomeProfiles,arableProfiles,vineyardProfile,vineyardLayout} from 'weedsjs'
@@ -52,7 +53,7 @@ let solo=collection==='grass'?Number(query.get('look')??-1):species.indexOf(quer
 if(query.get('view')==='cob')solo=0
 if(collection==='margin')solo=-1
 if(!Number.isInteger(solo)||!names[collection][solo])solo=-1
-let quality=Number(query.get('q')!=='0')
+let quality=bindQuality(renderer,query,level=>{quality=level;rebuild()})
 let paused=query.has('pause'), debug=false, time=0, last=0, frame=0, stamp=0, samples=0
 let press=0,dirty=true,rate=0
 const tuning=createTuning({query,collection,habitat,cropAt:i=>species[i],initialVine:collection==='crops'&&species[solo]==='vineyard',rebuild,requestRender,play:()=>setPaused(false)})
@@ -198,7 +199,6 @@ const worlds=names.crops.map((_,i)=>{
   // Fit the near planting to one persistent ground shadow. Keep the
   // illumination independent from the lab's choice of sky texture.
   sun.shadow.autoUpdate=false
-  sun.shadow.mapSize.set(1024,1024)
   const radius=wide?56:25
   Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:.8,far:180})
   sun.shadow.camera.updateProjectionMatrix()
@@ -270,7 +270,8 @@ function prepare(w,i){
   w.field?.dispose()
   w.flower=null
   w.horizonTest=horizonTest
-  w.dayShade=quality===1&&(collection==='crops'&&['vineyard','potato','beet','sunflower','maize'].includes(species[i])||
+  w.sun.shadow.mapSize.setScalar(quality===2?2048:1024)
+  w.dayShade=quality>0&&(quality===2||collection==='crops'&&['vineyard','potato','beet','sunflower','maize'].includes(species[i])||
     collection==='margin'&&borderView())
   const options={heightAt,quality,seed,contacts,castShadow:w.dayShade,...tuning.placement(i)}
   if(query.has('leaves')&&collection==='crops'&&['maize','tobacco'].includes(species[i]))options.leafSeparation=true
@@ -347,7 +348,7 @@ function rebuild(){
   if(closeVine()||view==='near'&&(borderView()||['vineyard','sunflower'].includes(species[solo])))frameView(true)
 }
 function resize(){
-  const ratio=Math.min(devicePixelRatio,quality?1.5:1)
+  const ratio=labRatio(quality,innerWidth,innerHeight,Math.min(devicePixelRatio,1.5))
   const width=Math.floor(innerWidth*ratio),height=Math.floor(innerHeight*ratio)
   if(canvas.width!==width||canvas.height!==height)renderer.setSize(width,height,false)
   const plots=names[collection],grid=collection==='crops'&&solo<0&&innerWidth<1080
@@ -589,10 +590,9 @@ $('#study').onclick=e=>{
   for(const [k,v] of Object.entries(tuning.conditions))url.searchParams.set(k,Math.round(100*v))
   if(species[active]==='vineyard')url.searchParams.set('training',training.value)
   if(query.has('gl'))url.searchParams.set('gl','')
+  url.searchParams.set('q',quality)
   e.currentTarget.href=url.href
 }
-$('#quality').value=String(quality)
-$('#quality').onchange=e=>{quality=+e.target.value;rebuild()}
 $('#light').onchange=e=>setLight(e.target.value)
 $('#light').value=Object.hasOwn(lighting,query.get('light'))?query.get('light'):'sunset'
 setLight($('#light').value)

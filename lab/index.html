@@ -167,6 +167,7 @@ button,select{white-space:nowrap}
 body:has(#panel:not([hidden])) .labPages{display:none}
 @media(max-width:796px){.labPages{top:94px;right:12px}.labPages a{padding:6px 11px;font-size:12px}}
 @media(max-width:395px){.labPages{right:7px;gap:4px}.labPages a{padding:6px 8px;font-size:11px}}
+#quality{color:#e2ecbb;font-variant-numeric:tabular-nums}
 </style></head>
 <body class="crops"><main></main><div id="labels"></div>
 <header><div class="brand"><strong><a href="https://github.com/maxliebscher/WeedsJS" target="_blank" rel="noopener" title="WeedsJS on GitHub">WeedsJS <sup>0.24.1</sup></a></strong>
@@ -177,7 +178,7 @@ body:has(#panel:not([hidden])) .labPages{display:none}
 <footer><span id="hint">Drag · Look around　 WASD · Walk　 Shift · Run</span>
 <label class="bar" id="maturityBar">Maturity <input id="cobSlider" type="range" min="0" max="100" step="1" value="60"><span id="maturityReadout">60%</span></label>
 <label class="bar" id="windBar">Wind <input id="wind" type="range" min="0" max="1.8" step=".01" value=".65"></label>
-<nav><select id="light" aria-label="Lighting"><option value="sunset">Sunset</option><option value="noon">Daylight</option><option value="cloud">Overcast</option></select><button id="debug">Field maps</button><select id="quality" aria-label="Quality"><option value="1">High</option><option value="0">Eco</option></select><button id="pause">Pause</button></nav></footer>
+<nav><select id="light" aria-label="Lighting"><option value="sunset">Sunset</option><option value="noon">Daylight</option><option value="cloud">Overcast</option></select><button id="debug">Field maps</button><select id="quality" aria-label="Quality"></select><button id="pause">Pause</button></nav></footer>
 <div id="legend" hidden><span style="--swatch:#ff7f72">Wind</span><span style="--swatch:#a7e972">Pigment</span><span style="--swatch:#8dbbff">Contact</span></div>
 <aside id="panel" aria-label="Field settings" hidden>
  <div class="title"><h2>Field settings</h2><button id="resetTune">Reset</button><button id="close" aria-label="Close settings">×</button></div>

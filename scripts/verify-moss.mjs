@@ -144,6 +144,16 @@ try{
   await slider('radius',21)
   const paint=await stroke()
   assert.ok(+paint.coverage>0&&+paint.tufts>0)
+  const quality=await page.inputValue('#quality')
+  const compact=await change(()=>page.selectOption('#quality','0'))
+  assert.equal(+compact.tufts,0)
+  const rich=await change(()=>page.selectOption('#quality','2'))
+  for(const d of [compact,rich]){
+    assert.equal(d.revision,paint.revision)
+    assert.equal(d.coverage,paint.coverage)
+  }
+  assert.ok(+rich.tufts>=+paint.tufts)
+  if(quality!=='2')await change(()=>page.selectOption('#quality',quality))
   await page.click('[data-tool="wear"]')
   const worn=await stroke()
   assert.ok(+worn.coverage<+paint.coverage)

@@ -10,11 +10,11 @@ const {clamp}=MathUtils
 export function standDistance(profile,quality){
   // A fruiting crown is already a useful silhouette from a few metres
   // away. Reserve the individual berries and leaflet teeth for close views.
-  if(profile.harvest)return Math.max(1.86,profile.mid*(quality===0?.478:.674))
-  if(profile.submerged)return quality===0?3.5:4.7
+  if(profile.harvest)return Math.max(1.86,profile.mid*(quality===2?.99:quality===0?.478:.674))
+  if(profile.submerged)return quality===2?6.25:quality===0?3.5:4.7
   const woodland=profile.habitat==='primeval'
   const ratio=woodland?(quality===0?.73:.94):(quality===0?1.02:1.25)
-  return Math.max(4.5,profile.mid*ratio)
+  return Math.max(4.5,profile.mid*ratio)*(quality===2?1.23:1)
 }
 
 // Group by organ first. Farthest-point seeds preserve outlying heads and
