@@ -1,12 +1,15 @@
 import * as T from 'three/webgpu'
-import {attribute,texture,positionWorld,uniform,vec2,vec3,cos,sin,mix} from 'three/tsl'
-import {createBiome,biomeProfiles,random} from 'weedsjs'
+import {attribute,texture,positionGeometry,positionWorld,uniform,vec2,vec3,cos,sin,mix} from 'three/tsl'
+import {createBiome,biomeProfiles,plantCatalog,getPlantMap,random} from 'weedsjs'
 
-export const lagoon={title:'Lagoon meadow',species:biomeProfiles.lagoon.species,
+export const lagoon={submerged:true,title:'Lagoon meadow',species:biomeProfiles.lagoon.species,
   target:[.12,.305,-.06],eye:[.115,.804,2.053],range:9,shadow:3.64,age:.46,seed:236,wide:5.36}
 
-export const reef={title:'Reef garden',species:biomeProfiles.reef.species,
+export const reef={submerged:true,title:'Reef garden',species:biomeProfiles.reef.species,
   target:[0,.23,-.27],eye:[-.25,.655,1.58],range:9,shadow:3.64,age:.36,seed:236,wide:5.36}
+
+export const coralGarden={submerged:true,title:'Coral garden',species:biomeProfiles.coralGarden.species,
+  target:[.05,.05,-.012],eye:[-.37,.74,1.34],range:9,shadow:3.64,age:.44,seed:7893,wide:5.41}
 
 // A winding tide channel separates two low shelves. It is defined in
 // metres so the same signed distance can drive both seeding and relief.
@@ -17,9 +20,23 @@ function shelf(x,z){
     +.027*Math.sin(6*x-z*4)+.011*Math.sin(x*11+z*13+1.6*Math.cos(4*x-2*z))
 }
 
+// A broad shelf gives low animals a continuous support under each arm.
+// Return a tangent plane once per site, not once per animation frame.
+function gardenFloor(x,z){
+  const bank=T.MathUtils.smoothstep(channel(x,z),.08,1.12)
+  return bank*(.124+.071*Math.sin(x*2.7+z)+.065*Math.cos(z*2.4-x))
+    +.019*Math.sin(x*4.6-z*3.1)+.008*Math.cos(x*7.9+z*6.5)
+}
+function gardenSurface(x,z,out){
+  const e=.05
+  out.height=gardenFloor(x,z)
+  out.normal.set(gardenFloor(x-e,z)-gardenFloor(x+e,z),2*e,
+    gardenFloor(x,z-e)-gardenFloor(x,z+e)).normalize()
+}
+
 // A single, periodic light cookie and fine sand grain. The actual water
 // surface, refraction and attenuation belong to the application.
-function sunlight(){
+function sunlight(skin){
   const n=256,data=new Uint8Array(4*n*n),rng=random(573)
   const count=7,points=[]
   for(let j=0;j<count;j++)for(let i=0;i<count;i++)points.push([i+rng(),j+rng()])
@@ -40,7 +57,14 @@ function sunlight(){
     const edge=Math.sqrt(second)-Math.sqrt(first)
     data[k]=255*Math.exp(-edge*edge*143)
     data[k+1]=Math.round(127*(rng()+rng()))
-    data[k+2]=255;data[k+3]=255
+    if(skin){
+      // Pack the fine reef texture into the spare two channels. The
+      // material samples these in rest space so pores never slide.
+      const offset=4*((i%skin.width)+(j%skin.height)*skin.width)
+      const values=skin.data
+      data[k+2]=.62*values[offset+2]+.38*values[offset+3]
+      data[k+3]=128-.48*values[offset]+.37*values[offset+1]
+    }else{data[k+2]=255;data[k+3]=255}
   }
   const map=new T.DataTexture(data,n,n)
   map.wrapS=map.wrapT=T.RepeatWrapping
@@ -52,21 +76,56 @@ function sunlight(){
 }
 
 export function buildLagoon({seed,quality,age,growth,season},biome='lagoon'){
-  const site=biome==='reef'?reef:lagoon
+  const garden=biome==='coralGarden'
+  const site=garden?coralGarden:biome==='reef'?reef:lagoon
+  const bed=garden?gardenFloor:shelf
   const field=createBiome({biome,seed,quality,maturity:age,growth,season,
-    heightAt:shelf,waterLevel:1.75,channelAt:channel,extent:6.5,distance:site.range,
-    density:(quality?1.2:.88)*(site===reef?1.22:1),castShadow:!!quality})
+    heightAt:bed,surfaceAt:garden?gardenSurface:undefined,waterLevel:1.75,channelAt:channel,extent:6.5,distance:site.range,
+    density:garden?1.536:(quality?1.2:.88)*(site===reef?1.22:1),
+    macroAt:garden&&quality?1.04:0,standAt:garden&&quality?5.84:undefined,castShadow:!!quality})
   const group=field.group
-  const size=20,steps=166,geo=new T.PlaneGeometry(size,size,steps,steps).rotateX(-Math.PI/2)
+  const size=20,steps=garden?208:166,geo=new T.PlaneGeometry(size,size,steps,steps).rotateX(-Math.PI/2)
   const p=geo.attributes.position,cover=new T.BufferAttribute(new Float32Array(p.count),1)
+  // Spend the same grid on smaller triangles around the near lens.
+  const axis=x=>garden?x*(.39+.61*(2*x/size)**2):x
   for(let i=0;i<p.count;i++){
-    const x=p.getX(i),z=p.getZ(i)
-    p.setY(i,shelf(x,z))
-    cover.setX(i,field.sample(x,z).cover)
+    const x=axis(p.getX(i)),z=axis(p.getZ(i))
+    p.setXYZ(i,x,bed(x,z),z)
+    cover.setX(i,field.sample(x,z).cover*(garden?.73:1))
+  }
+  // Bake contact into the sand once. The silhouette is broad under a
+  // mound, but long and narrow under a sea cucumber.
+  if(garden){
+    const coords=Float32Array.from({length:steps+1},(_,i)=>p.getX(i))
+    function first(value){
+      let a=0,z=coords.length
+      while(a<z){
+        const m=(a+z)>>>1
+        if(coords[m]<value)a=m+1
+        else z=m
+      }
+      return a
+    }
+    for(const [id,roots] of Object.entries(field.plan.roots)){
+      const plant=plantCatalog[id].profile
+      const long=id==='seaCucumber',star=id==='seaStar'
+      for(const {x,z,scale,yaw} of roots){
+        const r=Math.max(.107,(plant.clearance+.072)*scale)
+        const c=Math.cos(yaw),s=Math.sin(yaw)
+        const start=first(x-r)
+        for(let j=first(z-r);j<=steps&&coords[j]<=z+r;j++)for(let i=start;i<=steps&&coords[i]<=x+r;i++){
+          const dx=coords[i]-x,dz=coords[j]-z,u=dx*c+dz*s,v=dz*c-dx*s
+          const d=long?(u*u+v*v*4.9)/(r*r):star?(dx*dx+dz*dz)/(r*r*(.84+.24*Math.cos(5*Math.atan2(v,u)))):(dx*dx+dz*dz)/(r*r)
+          const w=Math.max(0,1-d),k=j*(steps+1)+i
+          cover.setX(k,Math.max(cover.getX(k),plant.bottom?1.06*w:1.04*w*w))
+        }
+      }
+    }
   }
   geo.setAttribute('sward',cover)
   geo.computeVertexNormals()
-  const map=sunlight(),phase=uniform(0)
+  const inspect=garden&&quality===1
+  const map=sunlight(inspect?getPlantMap('reefSkin'):null),phase=uniform(0)
   const world=positionWorld.xz
   const uv=world.add(positionWorld.y.mul(vec2(.48,.22))).mul(.36)
   const shift=vec2(sin(uv.y.mul(14).add(phase)),cos(uv.x.mul(12).sub(phase))).mul(.018)
@@ -75,23 +134,31 @@ export function buildLagoon({seed,quality,age,growth,season},biome='lagoon'){
   const sand=new T.MeshStandardNodeMaterial({roughness:1})
   const grain=texture(map,world.mul(.92)).g
   const sward=attribute('sward','float')
-  const film=mix(vec3(.71,.64,.425),vec3(.118,.199,.126),sward.mul(.86))
+  const film=garden?mix(vec3(.545,.493,.371),vec3(.047,.094,.084),sward.mul(.95)):
+    mix(vec3(.71,.64,.425),vec3(.118,.199,.126),sward.mul(.86))
   const ripple=cos(world.y.mul(39).add(sin(world.x.mul(6)).mul(1.28)).add(world.x.mul(11)))
-  sand.colorNode=film.mul(grain.mul(.29).add(.81).add(ripple.mul(.062))).mul(focus.mul(.86).add(.87))
+  sand.colorNode=film.mul(grain.mul(.29).add(.81).add(ripple.mul(.062))).mul(focus.mul(garden?.53:.86).add(.87))
   const floor=new T.Mesh(geo,sand)
   floor.receiveShadow=true
   group.add(floor)
   // Cullers create mesh pages on demand. They share one material per
   // species, including the coarse and detailed levels.
   const lit=new Set()
+  const total=group.children.length-1
   function update(camera,time,current){
     phase.value=time*.82
     field.update(camera,time,current)
-    if(lit.size===site.species.length)return
+    if(lit.size===total)return
     for(const layer of group.children)for(const mesh of layer.children){
       const m=mesh.material
       if(!m?.colorNode||lit.has(m))continue
-      m.colorNode=m.colorNode.mul(focus.mul(.71).add(1))
+      m.colorNode=m.colorNode.mul(focus.mul(garden?.5:.71).add(1))
+      if(inspect&&plantCatalog[mesh.userData.species]?.kingdom==='Animalia'){
+        const p=positionGeometry
+        const local=vec2(p.x.add(p.y.mul(.44)),p.z.add(p.y.mul(.81))).mul(4.66)
+        const micro=texture(map,local)
+        m.colorNode=m.colorNode.mul(micro.b.mul(.91).add(micro.a.mul(.47)).add(.294))
+      }
       lit.add(m)
     }
   }

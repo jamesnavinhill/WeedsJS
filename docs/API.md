@@ -43,6 +43,7 @@ Plants use local meters with Y pointing up. Roots default to the origin. A wall 
 | Quiet water | `meadowsweet`, `purpleLoosestrife`, `duckweed` |
 | Submerged lagoon | `turtleGrass`, `seaFeather`, `scrollAlga`, `seaCactus`, `redOgo`, `blueFork` |
 | Reef garden | `reefRose`, `coralWeed` plus `redOgo`, `blueFork`, `scrollAlga` and `seaFeather` |
+| Coral garden | `seaAnemone`, `seaFan`, `tableCoral`, `brainCoral`, `seaStar`, `seaCucumber`, `cushionSponge`, `antlerAlga` and `turtleGrass` |
 | Pond surface | `whiteWaterLily`, `yellowPondLily`, `frogbit`, `pondweed`, `waterCrowfoot` |
 | Shallow water | `arrowhead`, `floweringRush`, `marshMarigold` |
 | Spring woodland | `wildGarlic`, `woodAnemone`, `fiddlehead` |
@@ -59,7 +60,7 @@ Plants use local meters with Y pointing up. Roots default to the origin. A wall 
 | Crops and vines | `maize`, `wheat`, `barley`, `rapeseed`, `sunflower`, `potato`, `beet`, `oats`, `rye`, `flax`, `buckwheat`, `vineyard` |
 | Field flowers and borders | `poppy`, `cornflower`, `chamomile`, `bramble`, `nettle`, `hollyhock`, `sage` |
 
-`plantCatalog[key]` is read-only. Each entry has a label, `scientificName`, `nameScope`, group, nominal height, profile, variant count and supported levels in ascending detail. Choose `'far'`, `'mid'` or `'near'` (default). Maize and blackberry also have `'macro'`. Numeric indices follow the same order, starting at zero. `distances` contains suggested switch radii in descending meters. For example, below the first radius switch from far to mid. Use hysteresis when implementing your own LOD selection.
+`plantCatalog[key]` is read-only. Each entry has a label, `scientificName`, `nameScope`, group, nominal height, profile, variant count and supported levels in ascending detail. Choose `'far'`, `'mid'` or `'near'` (default). Maize, blackberry and the seven [reef animals](#coral-garden) also have `'macro'`. Numeric indices follow the same order, starting at zero. `distances` contains suggested switch radii in descending meters. For example, below the first radius switch from far to mid. Use hysteresis when implementing your own LOD selection.
 
 The integer `variant` ranges from 0 to `variants - 1`. Reeds have two common reed variants. Cattail has its own entry. An optional integer `seed` varies individual details in generators that use a random stream. The three vineyard stocks are fixed shapes. Use `training: 'arch' | 'y' | 'lyre'` to select the form. This returns the stock without posts, wires or ground cover. For a facade use `houseVine`.
 
@@ -76,7 +77,7 @@ const { scientificName, nameScope } = plantTaxa.ivy  // Hedera helix, species
 const reference = plantTaxa.cushionMoss            // Leucobryum glaucum, reference
 ```
 
-Both `weedsjs` and `weedsjs/geometry` export the read-only `plantTaxa` map. It covers the 174 entries in `plantCatalog` and the six presets in `surfaceProfiles`. The two fields also appear on each profile, plant template, plant or stand data object, and the `userData` of baked geometries. In mixed flower and reed stands, inspect each mesh. For surface cover, inspect the individual tuft batches in `getSurfaceData(...).tufts`. A mixed layer has no single scientific name.
+Both `weedsjs` and `weedsjs/geometry` export the read-only `plantTaxa` map. It covers the 180 entries in `plantCatalog` and the six presets in `surfaceProfiles`. The two fields also appear on each profile, plant template, plant or stand data object, and the `userData` of baked geometries. In mixed flower and reed stands, inspect each mesh. For surface cover, inspect the individual tuft batches in `getSurfaceData(...).tufts`. A mixed layer has no single scientific name.
 
 | `nameScope` | What the name describes |
 | --- | --- |
@@ -535,7 +536,49 @@ const antlers = getStandData('antlerAlga', { roots: slope, lod: 'stand' })
 | `cushionSponge` | *Haliclona viscosa* | 1035 | 219 | 84 | 36 |
 | `antlerAlga` | *Galaxaura rugosa* | 1056 | 211 | 115 | 40 |
 
-Counts are triangles per rooted clump at full growth, seed 0, variant 0. Both habitats in the lab keep all four levels. Hosts can pick a subset for a smaller bake.
+Counts are triangles per rooted clump at full growth, seed 0, variant 0. The lagoon meadow and reef garden in the lab keep all four levels. Hosts can pick a subset for a smaller bake.
+
+### Coral garden
+
+The [coral garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden) combines seven reef animals with turtle grass and antler algae. The forms draw on species from different oceans. They make a stylized collection for games. Use `plantCatalog[id].kingdom === 'Animalia'` to select the animals. Each has a scientific name and `nameScope: 'reference'`. They stay in the `lagoon` group for compatibility.
+
+```js
+import { createBiome } from 'weedsjs'
+import { getLagoonPlan, getPlantData, getPlantMap } from 'weedsjs/geometry'
+
+const site = {
+  biome: 'coralGarden', seed: 7893, extent: 5, waterLevel: 0,
+  heightAt: (x, z) => -1.65 + 0.12 * Math.sin(x + z),
+  channelAt: (x, z) => Math.abs(x - 0.36 * Math.sin(1.9 * z)) - 0.07
+}
+
+const garden = createBiome({ ...site, macroAt: 0.52 })
+scene.add(garden.group)
+garden.update(camera, seconds, 0.48) // Update before each render.
+
+// For a separate renderer or asset bake
+const { roots } = getLagoonPlan(site)
+const star = getPlantData('seaStar', { lod: 'macro', variant: 1 })
+const skin = getPlantMap(star.material.map)
+```
+
+**Placement.** The largest sites reserve room for a table, fan or mound. Smaller sites fill in with soft growth. A shared, seeded priority test runs before the masks, so neighboring tiles agree and thinning keeps surviving roots in place. Centers stay at least 13.4 cm apart at the default scale. Soft fringes can overlap. Sea stars and sea cucumbers scale down where nearby colonies leave little space. This check runs once during placement without extra bed samples. `garden.sample(x, z).sand` describes the margin used for the two solitary bottom animals. A protected channel stays empty.
+
+**Motion and contact.** The anemone's tentacles follow the current with a phase offset at each attachment. Sea fans bend more gently. Hard corals, sea stars and sea cucumbers keep their shape. The two bottom animals are static poses. Supply `surfaceAt` with a height and upward normal to fit their whole bodies to the tangent plane, including in `getStandData`. The bed is sampled at planting time. Use `maturity` to blend between the two color palettes.
+
+**Detail.** The default live field uses the regular tiers. For close shots, set `macroAt` on `createBiome` or `createWildPlant`. This is a radius in meters at nominal size. Only a visible animal already in the near band can switch to macro. To prevent flicker during small camera movements, an animal that stays visible in that band returns to near at 1.08 times the entry radius. Each needed variant is built on its first close approach and reused. Omit the option or set it to zero to skip that allocation. The lab uses this switch on High and leaves it off on Eco. The specimen viewer opens the seven animals in Macro.
+
+| Mesh | Shape reference | Macro | Near | Mid | Far | Stand |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `seaAnemone` | [*Entacmaea quadricolor*](https://aquarium.org/animals/bubble-tip-anemone/) | 9342 | 1144 | 318 | 120 | 48 |
+| `seaFan` | [*Gorgonia ventalina*](https://coralpedia.bio.warwick.ac.uk/en/octocorals/gorgonia_ventalina) | 7926 | 1104 | 296 | 116 | 44 |
+| `tableCoral` | [*Acropora hyacinthus*](https://www.coralsoftheworld.org/species_factsheets/species_factsheet_summary/acropora-hyacinthus/?version=0.01) | 7712 | 1149 | 309 | 120 | 48 |
+| `brainCoral` | [*Diploria labyrinthiformis*](https://www.coralsoftheworld.org/species_factsheets/species_factsheet_summary/diploria-labyrinthiformis/) | 9524 | 1140 | 300 | 112 | 45 |
+| `seaStar` | [*Protoreaster nodosus*](https://lifg.australian.museum/Group.html?groupId=rZ3cge5T) | 7170 | 1075 | 300 | 75 | 45 |
+| `seaCucumber` | [*Thelenota ananas*](https://lifg.australian.museum/Group.html?groupId=gq8JLeHN) | 7236 | 1135 | 319 | 96 | 48 |
+| `cushionSponge` | [*Haliclona viscosa*](https://habitas.org/mbdp/sponge_guide/sponges.php?item=C8650) | 6930 | 1035 | 219 | 84 | 36 |
+
+Triangle counts use seed 0 and variant 0. The number of polyps and branch connections varies on the macro sea fan. The optional `reefSkin` map holds pores, pore rims, grain and mottling in a repeating 128 × 128 RGBA tile. The lab projects it onto the three local planes for macro specimens only. Divide local positions in meters by `material.mapScale` and weight the YZ, XZ and XY samples by the squared local normal components. Keep the surface opaque. The field uses vertex colors directly.
 
 ## Formal gardens
 
@@ -1038,7 +1081,7 @@ For custom placement use `createTrackProfile({ rowSpacing: 2.25, wear: .78, alle
 
 ## Biomes
 
-`biomeProfiles` lists 41 recipes. See [mixed fields](#mixed-fields) for seven arable landscapes, [harvest](#harvest) for twelve garden beds, [ground cover and mowing](#ground-cover-and-mowing) for thirteen plant communities, [submerged meadows](#submerged-meadows) for the lagoon and reef garden. The table below describes the seven remaining field recipes.
+`biomeProfiles` lists 42 recipes. See [mixed fields](#mixed-fields) for seven arable landscapes, [harvest](#harvest) for twelve garden beds, [ground cover and mowing](#ground-cover-and-mowing) for thirteen plant communities, [submerged meadows](#submerged-meadows) for the lagoon, reef garden and [coral garden](#coral-garden). The table below describes the seven remaining field recipes.
 
 <p align="center">
   <a href="https://maxliebscher.github.io/WeedsJS/?biome=tracks&amp;wide"><img src="media/tracks.webp" width="32%" alt="Field tracks"></a>

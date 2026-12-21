@@ -1,6 +1,7 @@
 // CPU-only entry point. This graph has no renderer, shaders, DOM or texture loader.
 import {BufferAttribute,BufferGeometry,Color,Vector3,MathUtils} from 'three'
 import {plantTaxa} from './taxonomy.js'
+import {reefPixels} from './reef-skin.js'
 export {plantTaxa}
 import {finite,positive,unit} from './seed.js'
 import {placedRoots,fruitAmounts,fitCanopy} from './surface.js'
@@ -45,11 +46,11 @@ const names={meadow:'Wild meadow',painterly:'Painterly',lawn:'Lawn',hay:'Hay gra
 const flowers={poppy:0,cornflower:1,chamomile:2}
 function register(species,profile,group,variants=3){
   const grass=group==='grass',vine=species==='vineyard'
-  const lods=species==='maize'||species==='bramble'?extra:tiers
+  const lods=species==='maize'||species==='bramble'||profile.kingdom==='Animalia'?extra:tiers
   const label=profile.label??names[species]??species[0].toUpperCase()+species.slice(1)
   const distances=grass?[11,6.2]:vine?[5.08,1.52]:[profile.mid,profile.detail]
-  if(lods===extra)distances.push(species==='maize'?1.82:1.94)
-  const materialMap=group==='climber'&&profile.attachment?'climber':group==='hedge'?species:vine?'vine':species==='butterbur'?'palmate':
+  if(lods===extra)distances.push(profile.kingdom==='Animalia'?.52:species==='maize'?1.82:1.94)
+  const materialMap=profile.kingdom==='Animalia'?'reefSkin':group==='climber'&&profile.attachment?'climber':group==='hedge'?species:vine?'vine':species==='butterbur'?'palmate':
     species==='hartsTongue'?'strap':profile.harvest==='pick'?'produce':
     species==='beetroot'||species==='cabbage'||profile.gardenLeaf?'gardenLeaf':
     profile.pads&&species!=='pondweed'?'pad':group==='understory'||profile.blooms||Object.hasOwn(wildPlantProfiles,species)||
@@ -72,6 +73,7 @@ export const plantCatalog=Object.freeze(registry)
 const organNames=Object.freeze(['stem','leaf','head','flower','fruit','awn','husk','kernel','cob','upperLeaf'])
 const rootParts=Object.freeze([...organNames,'root','tuber'])
 const vineParts=Object.freeze(['stock','shoot','leaf','berry','petiole','peduncle','cane','tie','wire','spur','cut'])
+const reefParts=Object.freeze(['base','tissue'])
 const bladeParts=Object.freeze(['base','blade','ear'])
 const groveParts=Object.freeze(['stem','leaf','tendril','flower','grape','vein','bark','petiole','holdfast'])
 const honeyParts=Object.freeze(groveParts.map((x,i)=>i===4?'berry':x))
@@ -90,6 +92,7 @@ const dataMaps={
   strap:{channels:['veins','rib relief','underside sori','leaf edge'],wrap:'clamp',generate:strapPixels},
   palmate:{channels:['veins','rib relief','mottling','leaf edge'],wrap:'clamp',generate:palmatePixels},
   pad:{channels:['flecks','radial veins','petal folds','leaf rim'],wrap:'clamp',generate:padPixels},
+  reefSkin:{channels:['pore','pore rim','fine grain','mottling'],wrap:'repeat',generate:reefPixels},
   tissue:{channels:['floret relief','leaf veins','petal folds','pollen'],wrap:'clamp',generate:floretPixels},
   vine:{channels:['leaf ribs','tissue grain','reserved','bark'],wrap:'repeat',generate:vinePixels}
 }
@@ -121,9 +124,13 @@ function selection(species,o){
   if(cutHeight<0)throw new RangeError('cutHeight must be nonnegative')
   const height=positive(plan?.height??o.height??info.height,'height')
   const material={colorSpace:'linear-srgb',vertexColors:true,doubleSided:true,roughness:info.profile.floating?.64-.29*wetness:.91-.54*wetness,
-    metalness:0,map:info.materialMap,organs:info.group==='grass'?bladeParts:species==='vineyard'?vineParts:
+    metalness:0,map:info.materialMap,organs:info.kingdom==='Animalia'?reefParts:info.group==='grass'?bladeParts:species==='vineyard'?vineParts:
       species==='honeysuckle'?honeyParts:species==='clematis'?clematisParts:
       species==='climbingRose'?roseParts:info.group==='climber'?groveParts:info.group==='hedge'?hedgeParts:underground?rootParts:organNames}
+  if(info.kingdom==='Animalia'){
+    material.roughness=species==='seaAnemone'?.52:species==='seaCucumber'?.61:.79
+    material.mapScale=species==='cushionSponge'?.084:species==='seaStar'?.071:.103
+  }
   if(underground)material.storageMap='rootSkin'
   if(info.profile.harvest==='pick')material.fruitRoughness=.91-.54*lerp(info.profile.fruitGloss,1,wetness)
   return {species,...plantTaxa[species],info,level,lod,variant,seed,material,growth,cutHeight,height,maturity,wetness,drought,
@@ -159,13 +166,16 @@ export function getPlantTemplate(species,options={}){
   }
   const blossom=Object.hasOwn(flowers,species)
   const stand=selectionData.lod==='stand'
+  // Inspectable animals use a separately sampled shell. Normal field
+  // templates never allocate those vertices, even at their closest tier.
+  const macro=info.kingdom==='Animalia'&&selectionData.lod==='macro'
   const shape=stand&&(info.profile.harvest||info.profile.submerged)?null:blossom?plantShape('wildflowers',flowers[species],seed+variant):
-    plantShape(species,variant,seed,false,selectionData.underground)
+    plantShape(species,variant,seed,false,selectionData.underground,false,macro)
   if(stand){
     const reduced=standShape(species,info.profile,shape,variant,seed,selectionData.underground)
     return {...selectionData,...reduced,start:0,count:reduced.ranges[0]}
   }
-  return {...selectionData,...shape,start:level>=2?shape.nearOffset:0,count:shape.ranges[level]}
+  return {...selectionData,...shape,start:level>=2?shape.nearOffset:0,count:shape.ranges[macro?2:level]}
 }
 
 // The neutral pose evaluates growth and maturity at the plant's own root.
@@ -263,7 +273,7 @@ function herbPose(s){
     const yellow=ramp(maize?.61:leafy?.74:cure?.71:name==='reeds'?.54:name==='hay'?.28:.22,
       maize?1.12:leafy?1.19:cure||name==='reeds'?1.02:.86,age+(1-f)*.11)*ramp(.12,.82,stage)
     const cureAmount=Math.max(autumn*(info.profile.evergreen?.44:1),sat(drought*(.63+(1-f)*.31+Math.abs(side)*.15)))
-    let mix=lerp(info.profile.harvest&&info.group!=='crop'?.26*yellow:yellow,1,cureAmount)
+    let mix=info.kingdom==='Animalia'?age:lerp(info.profile.harvest&&info.group!=='crop'?.26*yellow:yellow,1,cureAmount)
     if(name==='hops'&&part===1)mix*=.41
     if(pick&&part===4)mix=ramp(.514,.826,ripen+(nightshade?(t-.43)*.102:0))
     if(head&&part===2)mix=ramp(.25,.85,age)
@@ -586,7 +596,7 @@ export function getStandData(species,options={}){
     attributes.uv.set(a.uv,2*start)
     for(let j=0;j<a.position.length;j+=3){
       const o=3*start+j
-      const skirt=info.profile.floating?0:1-ramp(.15,.55,a.position[j+1]/selected.height)
+      const skirt=info.profile.floating?0:info.profile.bottom?1:1-ramp(.15,.55,a.position[j+1]/selected.height)
       for(const field of ['position','joint']){
         const values=a[field],dst=attributes[field]
         const x=values[j]*c-values[j+2]*s,z=values[j]*s+values[j+2]*c

@@ -35,6 +35,11 @@ import {ribbonShape} from './lagoon-ribbons.js'
 import {fanShape} from './lagoon-fans.js'
 import {forkShape} from './lagoon-forks.js'
 import {reefShape} from './lagoon-reef.js'
+import {anemoneShape} from './reef-anemone.js'
+import {seaFanShape} from './reef-fan.js'
+import {tableShape} from './reef-corals.js'
+import {brainShape} from './reef-brain.js'
+import {bottomShape} from './reef-bottom.js'
 import {gardenFlowerShape} from './garden-flowers.js'
 import {springWetlandShape} from './spring-wetland.js'
 
@@ -628,7 +633,7 @@ function wildflower(b,family,rng){
 }
 
 export const helpers={vec,direction,across,step,paint,leaf,grain,flower,pod,awn,pi,turn}
-export function plantShape(kind,variant=0,seed=0,compact=false,underground=false,trainingLines=false){
+export function plantShape(kind,variant=0,seed=0,compact=false,underground=false,trainingLines=false,macro=false){
   const b=plantBuilder(kind),rng=random(0x1e8615+variant*17389+seed*65537)
   const profile=wildPlantProfiles[kind],habitat=profile?.habitat
   if(kind==='maize')maize(b,rng)
@@ -657,7 +662,12 @@ export function plantShape(kind,variant=0,seed=0,compact=false,underground=false
   else if(kind==='turtleGrass'||kind==='seaFeather')ribbonShape(kind,b,rng,helpers,variant,compact)
   else if(kind==='seaCactus'||kind==='scrollAlga')fanShape(kind,b,rng,helpers,variant,compact)
   else if(kind==='redOgo'||kind==='blueFork')forkShape(kind,b,rng,helpers,variant,compact)
-  else if(kind==='reefRose'||kind==='coralWeed'||kind==='antlerAlga'||kind==='cushionSponge')reefShape(kind,b,rng,helpers,variant,compact)
+  else if(kind==='tableCoral')tableShape(b,rng,helpers,variant,compact,macro)
+  else if(kind==='brainCoral')brainShape(b,rng,helpers,variant,compact,macro)
+  else if(kind==='seaStar'||kind==='seaCucumber')bottomShape(kind,b,rng,helpers,variant,compact,macro)
+  else if(kind==='seaFan')seaFanShape(b,rng,helpers,variant,compact,macro)
+  else if(kind==='seaAnemone')anemoneShape(b,rng,helpers,variant,compact,macro)
+  else if(kind==='reefRose'||kind==='coralWeed'||kind==='antlerAlga'||kind==='cushionSponge')reefShape(kind,b,rng,helpers,variant,compact,macro)
   else if(habitat==='pond'||habitat==='shallows')aquaticShape(kind,b,rng,helpers,variant,compact)
   else if(habitat==='hayfield'||habitat==='bulbs'||habitat==='dried')meadowFlowerShape(kind,b,rng,helpers,variant)
   else if(habitat==='window'||habitat==='border')gardenFlowerShape(kind,b,rng,helpers,variant)

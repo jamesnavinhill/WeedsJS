@@ -66,7 +66,7 @@ export async function createDisplay(container,gl){
     }
     const wide=key==='wetland'||key==='backwater'||key==='pond'||key==='shallows',woods=key==='woodland'||key==='springWood'
     const range=specimen?7:habitats[key].range
-    const forest=key==='primeval',lagoon=(key==='lagoon'||key==='reef')
+    const forest=key==='primeval',lagoon=habitats[key]?.submerged
     const bed=!specimen&&!!habitats[key]?.views&&key!=='primeval'
     if(bed){
       const cross=habitats[key].cutaway
@@ -86,8 +86,13 @@ export async function createDisplay(container,gl){
     if(lagoon){
       zenith=mode==='cloud'?0x98cce0:0xb6fcff;soil=0x65b3a5
       keyColor=evening?0xffbe83:0xfff4cd
-      skyStrength*=1.16;intensity*=1.02
-      mist=evening?0x145267:mode==='cloud'?0x1b6380:0x096988
+      skyStrength*=key==='coralGarden'?.95:1.16;intensity*=1.02
+      mist=evening?0x145267:mode==='cloud'?0x1b6380:key==='coralGarden'?0x056366:0x096988
+    }
+    if(specimen&&plantCatalog[key]?.kingdom==='Animalia'){
+      mist=evening?0x303a44:0x102e36
+      zenith=0xe0fffb;soil=0x75b9ad
+      skyStrength*=1.08
     }
     if(key==='formal')mist=evening?0xe4c89e:mode==='cloud'?0xcbd6cf:0xd9dfd0
     scene.background=new T.Color(specimen||key==='formal'||forest?mist:evening?0x998e88:0x91b4ca)
@@ -103,7 +108,8 @@ export async function createDisplay(container,gl){
       const blue=vec3(...new T.Color(mist).toArray())
       const high=vec3(...new T.Color(evening?0xeeddb6:0x78edeb).toArray())
       const scatter=ray=>mix(blue,high,smoothstep(-.095,.7,ray.y))
-      const haze=range.sub(.5).max(0).mul(.195).negate().exp().oneMinus().max(smoothstep(4.5,7.36,range))
+      const haze=key==='coralGarden'?range.sub(.83).max(0).mul(.136).negate().exp().oneMinus().max(smoothstep(6.14,10.43,range)):
+        range.sub(.5).max(0).mul(.195).negate().exp().oneMinus().max(smoothstep(4.5,7.36,range))
       scene.fog=null;scene.fogNode=fog(scatter(normalize(segment)),haze)
       scene.backgroundNode=scatter(normalize(normalWorldGeometry))
     }
@@ -190,7 +196,7 @@ export async function createDisplay(container,gl){
     const v=new T.Vector3(),attr=mesh.geometry.attributes.position
     const slope=Math.tan(camera.fov*Math.PI/360)
     const narrow=camera.aspect<.87
-    const xLimit=slope*camera.aspect*(narrow?.858:.747)
+    const xLimit=slope*camera.aspect*(narrow?.858:key==='seaCucumber'?.65:.747)
     const yLimit=slope*(narrow?.419:innerHeight<480?.485:.583)
     let reach=1.4
     mesh.updateWorldMatrix(true,false)
@@ -209,10 +215,10 @@ export async function createDisplay(container,gl){
     const topView=!specimen&&garden==='overhead'
     const closeBed=!specimen&&view?.portraitLens!=null
     const portrait=mobile&&closeBed?1-T.MathUtils.smoothstep(camera.aspect,.5,.87):0
-    const lens=view?.lens??((key==='lagoon'||key==='reef')?45:36)
+    const lens=view?.lens??(habitats[key]?.submerged?45:36)
     camera.fov=specimen?33:topView&&mobile?64:
       closeBed?T.MathUtils.lerp(lens,view.portraitLens,portrait):
-      camera.aspect<.86?(key==='primeval'?69:(key==='lagoon'||key==='reef')?60:43):lens
+      camera.aspect<.86?(key==='primeval'?69:habitats[key]?.submerged?60:43):lens
     // Reserve room for the bottom controls without tilting the plant.
     camera.clearViewOffset()
     const climbing=closeBed&&garden==='climbing'&&!mobile
@@ -245,11 +251,11 @@ export async function createDisplay(container,gl){
     subject=mesh??null
     key=view;specimen=!Object.hasOwn(habitats,key);quality=q
     if(specimen){
-      const floating=plantCatalog[view].profile.floating
-      const flat=['cabbage','strawberry','pumpkin','whiteClover','plantain','daisy','dandelion','stonecrop','wallFern','woodFern','lawn','redClover'].includes(view)
+      const floating=plantCatalog[view].profile.floating||view==='seaStar'
+      const flat=['seaCucumber','tableCoral','brainCoral','seaAnemone','cushionSponge','cabbage','strawberry','pumpkin','whiteClover','plantain','daisy','dandelion','stonecrop','wallFern','woodFern','lawn','redClover'].includes(view)
       const facing=['houseVine','climbingRose','virginiaCreeper','ivy','bostonIvy','honeysuckle','clematis','trailingPelargonium'].includes(view)
       focus.set(0,0,0)
-      eye.set(facing?.52:.81,floating?2.2:flat?1.46:facing?.17:.48,floating?1.61:flat?1.94:facing?2.77:2.33)
+      eye.set(facing?.52:.81,floating?2.2:view==='tableCoral'?1.237:flat?1.46:facing?.17:.48,floating?1.61:flat?1.94:facing?2.77:2.33)
     }else{
       const position=key==='formal'?gardenViews[garden]:habitats[key].views?.[garden]??habitats[key]
       focus.fromArray(position.target)
@@ -280,7 +286,7 @@ export async function createDisplay(container,gl){
       orbit.copy(home)
       if(active&&habitats[key]?.wide){
         orbit.radius=habitats[key].wide
-        orbit.phi=(key==='lagoon'||key==='reef')?.85:key==='vineFloor'?1.28:key==='pond'||key==='shallows'?.94:key==='cottage'?1.12:1.32
+        orbit.phi=habitats[key]?.submerged?.85:key==='vineFloor'?1.28:key==='pond'||key==='shallows'?.94:key==='cottage'?1.12:1.32
       }
       place()
     },

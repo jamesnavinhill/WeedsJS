@@ -26,7 +26,7 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 
 ## Plant library
 
-**174 catalog entries · 41 biomes · 31 interactive habitats**
+**180 catalog entries · 42 biomes · 32 interactive habitats**
 
 ### Central European fields
 
@@ -111,6 +111,16 @@ The [reef garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef) 
 
 For a shallow reef, try [cushion sponge](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=cushionSponge) on the shelf and [antler alga](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=antlerAlga) in deeper water. They use 36 and 40 triangles per clump at stand detail. [WateryJS](https://maxliebscher.github.io/WateryJS/?study=swash&view=reef) shows how the same planting sites can change with water depth.
 
+### Coral garden
+
+[![Knobby sea star and pineapple sea cucumber between the coral shelves](docs/media/coral-garden.webp)](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden)
+
+Follow the sand channel through the [coral garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden). Turn up **Current** to move the anemones and sea fans. The hard corals stay fixed. Click any name below the scene to inspect a specimen, or [swim through the same collection in WateryJS](https://maxliebscher.github.io/WateryJS/?study=lagoon&view=garden).
+
+[![Six reef animals in macro detail](docs/media/reef-animals.webp)](docs/API.md#coral-garden)
+
+The [six new forms and the cushion sponge](docs/API.md#coral-garden) are animals. They use the same placement and geometry interfaces as seagrass. Choose **Macro** for a close look at the [sea star](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&species=seaStar), [brain coral](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&species=brainCoral) or [sea anemone](https://maxliebscher.github.io/WeedsJS/plants.html?site=coralGarden&species=seaAnemone). The seven stand meshes use 36–48 triangles each.
+
 ### Ponds and shallow water
 
 <p align="center">
@@ -158,9 +168,9 @@ The [surface API](docs/API.md#moss-and-lichens) adds cushion, feather and star m
 
 ### Individual plants and patches
 
-In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 174 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
+In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 180 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
 
-Every plant and all six moss and lichen presets have a [scientific name](docs/API.md#scientific-names). Read `plantCatalog.ivy.scientificName` or look up any of the 180 IDs in `plantTaxa`. The `nameScope` field distinguishes species, broader groups and botanical references for stylized forms.
+All catalog entries and the six moss and lichen presets have a [scientific name](docs/API.md#scientific-names). Read `plantCatalog.ivy.scientificName` or look up any of the 186 IDs in `plantTaxa`. The `nameScope` field distinguishes species, broader groups and references for stylized forms.
 
 ```js
 import { createPlantGeometry, getPlantData, createStandGeometry, plantCatalog } from 'weedsjs/geometry'
@@ -197,7 +207,7 @@ Open any scene below. Drag to look around, walk with **WASD** and use **Tune** t
 
 - **41 field profiles** · Explore cereals, pulses, roots, oilseeds, dye plants, cover crops and stubble. In the [maize close-up](https://maxliebscher.github.io/WeedsJS/?view=cob&maturity=65&tune=surface), raise **Maturity** to open the husk.
 - **3 vine forms** · Compare a [single arch](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=arch&growth=24&light=noon), an [in-row double arch](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=y&growth=24&light=noon) and a [transverse lyre](https://maxliebscher.github.io/WeedsJS/?crop=vineyard&view=training&training=lyre&growth=24&light=noon). Alternate tilled and grassy alleys between rows.
-- **41 biomes and a flower strip** · Follow a moisture gradient from [meadow to reeds](https://maxliebscher.github.io/WeedsJS/?biome=floodplain&light=noon), cut [wheel tracks](https://maxliebscher.github.io/WeedsJS/?biome=tracks&wide) through grass or mix [hollyhocks and sage](https://maxliebscher.github.io/WeedsJS/?biome=garden&layout=edge&view=far) along a garden edge. Switch a [blackberry to winter](https://maxliebscher.github.io/WeedsJS/plants.html?species=bramble&seed=722&season=winter&maturity=100&lod=near) to see how its bare canes curve at different detail levels.
+- **42 biomes and a flower strip** · Follow a moisture gradient from [meadow to reeds](https://maxliebscher.github.io/WeedsJS/?biome=floodplain&light=noon), cut [wheel tracks](https://maxliebscher.github.io/WeedsJS/?biome=tracks&wide) through grass or mix [hollyhocks and sage](https://maxliebscher.github.io/WeedsJS/?biome=garden&layout=edge&view=far) along a garden edge. Switch a [blackberry to winter](https://maxliebscher.github.io/WeedsJS/plants.html?species=bramble&seed=722&season=winter&maturity=100&lod=near) to see how its bare canes curve at different detail levels.
 
 ## Grass in motion
 
@@ -263,7 +273,7 @@ Open the URL Vite prints. The comparison lives at `/`, the plant library at `/pl
 | `npm run check:contacts` | Checks body penetration, leaf spacing and a field walk on both backends. |
 | `npm run check:climbers` | Checks four supports, growth, replay, seasonal changes, copying a setup and mobile layout on both backends. |
 | `npm run check:moss` | Tests brush strokes, wear, growth, touch, detail levels and GLB recipe replay on both backends. |
-| `npm run check:plants` | Tests all 174 entries, 31 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
+| `npm run check:plants` | Tests all 180 entries, 32 habitats, woodland scale, garden detail levels, seasons, harvest, wall editing, regrowth and mobile layout on both backends. |
 | `npm run motion` | Samples brightness changes in moving grass after building. Add `-- --crops=3` for the third field comparison or `-- --crops=1 --wet` for wet crops. Requires Chrome with WebGPU. |
 
 Browser checks compare images in memory. Set `WEEDSJS_CAPTURE=1` in your environment to also keep the named screenshots under `test-results/`.

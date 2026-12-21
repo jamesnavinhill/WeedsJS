@@ -7,7 +7,7 @@ import {arableProfiles,createMixedField} from './arable.js'
 import {communityProfiles,createCommunity} from './community.js'
 import {bedProfiles,getBedPlan} from './beds.js'
 import {produceProfiles,wildPlantProfiles} from './species.js'
-import {lagoonProfile,reefProfile,lagoonField,plantLagoon} from './lagoon-plan.js'
+import {lagoonProfile,reefProfile,coralGardenProfile,lagoonField,plantLagoon} from './lagoon-plan.js'
 import {createTrackProfile} from './tracks.js'
 
 // Height denotes the nominal upper canopy. Coordinates are local meters.
@@ -15,7 +15,7 @@ import {createTrackProfile} from './tracks.js'
 export const biomeProfiles=Object.freeze({
   ...communityProfiles,
   ...bedProfiles,
-  lagoon:lagoonProfile,reef:reefProfile,
+  lagoon:lagoonProfile,reef:reefProfile,coralGarden:coralGardenProfile,
   ...arableProfiles,
   meadow:Object.freeze({height:.93,moisture:.448,disturbance:.27,maturity:.37}),
   dry:Object.freeze({height:.78,moisture:.13,disturbance:.14,maturity:.74}),
@@ -30,7 +30,7 @@ const sat=x=>MathUtils.clamp(x,0,1)
 const ramp=(a,b,x)=>MathUtils.smoothstep(x,a,b)
 
 function createPlannedBiome(options){
-  const water=options.biome==='lagoon'||options.biome==='reef'?lagoonField(options):null
+  const water=biomeProfiles[options.biome].submerged?lagoonField(options):null
   const plan=water?plantLagoon(water):getBedPlan(options)
   const {biome,seed,length,rowSpacing,rows}=plan
   const profile=biomeProfiles[biome]
@@ -42,8 +42,8 @@ function createPlannedBiome(options){
   }
   positive(height,'height')
   const group=new Group(),layers=new Map()
-  group.name=biome==='reef'?'Reef garden':water?'Lagoon meadow':'Bed · '+biome
-  const common={contacts:options.contacts,leafSeparation:options.leafSeparation,seed,maturity,heightAt,surfaceAt,windExposureAt,windDirection,
+  group.name=biome==='coralGarden'?'Coral garden':biome==='reef'?'Reef garden':water?'Lagoon meadow':'Bed · '+biome
+  const common={contacts:options.contacts,leafSeparation:options.leafSeparation,macroAt:options.macroAt,seed,maturity,heightAt,surfaceAt,windExposureAt,windDirection,
     quality,distance,receiveShadow,castShadow,growth,fruit,season,wetness,drought,underground}
   const sizes={}
   function dispose(){
@@ -110,7 +110,7 @@ export function createBiome(options={}){
   const {biome='meadow',seed=713,moistureAt,disturbanceAt,densityAt,heightScaleAt}=options
   if(!Object.hasOwn(biomeProfiles,biome))throw new RangeError('Unknown biome')
   if(Object.hasOwn(arableProfiles,biome))return createMixedField(options)
-  if(biome==='lagoon'||biome==='reef'||Object.hasOwn(bedProfiles,biome))return createPlannedBiome(options)
+  if(biomeProfiles[biome].submerged||Object.hasOwn(bedProfiles,biome))return createPlannedBiome(options)
   if(Object.hasOwn(communityProfiles,biome))return createCommunity(options)
   const profile=biomeProfiles[biome]
   const thicket=biome==='thicket',garden=biome==='garden',tracks=biome==='tracks'

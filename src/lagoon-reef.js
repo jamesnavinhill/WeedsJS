@@ -284,7 +284,7 @@ function antler(b,rng,{vec,direction,turn,paint,leaf},variant,compact){
 
 // Soft lobes with a recessed osculum and an irregular lip. The skirt
 // meets the substrate all around the outside of each cushion.
-function cushion(b,rng,{vec,turn,paint,leaf},variant,compact){
+function cushion(b,rng,{vec,turn,paint,leaf},variant,compact,macro){
   const origin=vec(),phase=rng()*turn
   const root=paint(0x390e36,0x431221,.05,leaf)
   const skin=paint(0xae1953,0xcf3035,.13,leaf)
@@ -319,7 +319,8 @@ function cushion(b,rng,{vec,turn,paint,leaf},variant,compact){
       const hole=compact?0:Math.exp(-((t/.062)**2))
       const rim=compact?0:Math.exp(-(((t-.109)/.074)**2))
       const pit=pitting(t,a)
-      const rise=cap*lobe-.059*t**7+.136*rim-.36*hole+.51*pit*(.79-pit)
+      const pores=macro?.014*t*Math.cos(21*a+spin)*Math.sin(57*t+8*Math.cos(a)):0
+      const rise=cap*lobe-.059*t**7+.136*rim-.36*hole+.51*pit*(.79-pit)+pores
       return vec(x+w*dx*c-d*dz*s,height*rise,z+w*dx*s+d*dz*c)
     }
     const level=small?1:0
@@ -335,8 +336,8 @@ function cushion(b,rng,{vec,turn,paint,leaf},variant,compact){
       const pigment=pore?root:!compact&&t<.15?lip:mix(body,lip,.61*pit)
       return b.point(p,n,pigment,.5+.5*t*Math.sin(a),t*Math.cos(a),pore?.39:light,origin,level,-.2)
     }
-    const steps=compact?12:small?9:36
-    const bands=compact?[.555,1]:small?[.116,.58,1]:[.049,.079,.102,.136,.19,.27,.39,.51,.63,.74,.85,.94,1]
+    const steps=macro?small?24:90:compact?12:small?9:36
+    const bands=macro?Array.from({length:small?13:29},(_,i)=>(i+1)/(small?13:29)):compact?[.555,1]:small?[.116,.58,1]:[.049,.079,.102,.136,.19,.27,.39,.51,.63,.74,.85,.94,1]
     const center=vertex(0,0)
     const rings=bands.map(t=>Array.from({length:steps},(_,i)=>vertex(t,turn*i/steps)))
     function mesh(rows,step,emit){
@@ -350,7 +351,7 @@ function cushion(b,rng,{vec,turn,paint,leaf},variant,compact){
         prev=row
       }
     }
-    if(!compact&&!small)mesh([rings[2],rings[6],rings[9],rings[12]],3,b.coarseTriangle)
+    if(!compact&&!small&&!macro)mesh([rings[2],rings[6],rings[9],rings[12]],3,b.coarseTriangle)
     mesh(rings,1,(i,j,k)=>b.triangle(i,j,k,compact?0:small?1:2))
   }
   const h=.094*(.94+.045*variant)
@@ -363,8 +364,8 @@ function cushion(b,rng,{vec,turn,paint,leaf},variant,compact){
   }
 }
 
-export function reefShape(kind,b,rng,h,variant,compact){
-  if(kind==='cushionSponge')cushion(b,rng,h,variant,compact)
+export function reefShape(kind,b,rng,h,variant,compact,macro=false){
+  if(kind==='cushionSponge')cushion(b,rng,h,variant,compact,macro)
   else if(kind==='antlerAlga')antler(b,rng,h,variant,compact)
   else if(kind==='reefRose')rose(b,rng,h,variant,compact)
   else coralWeed(b,rng,h,variant,compact)

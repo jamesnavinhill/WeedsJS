@@ -84,8 +84,8 @@ try{
   await p.click('#dismiss');await p.click('#reset');await p.click('#edit')
 
   const additions=['saxonGarden','leafBed','saladBed','potHerbs','perennialBed','turnipBed','bulbBed','heritageRoots','brassicas']
-  assert.equal(await p.locator('#habitat option').count(),22+additions.length)
-  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','lagoon','reef','formal','primeval','vegetables','fruitGarden','rootBed',...additions,'springWood','winterEdge']){
+  assert.equal(await p.locator('#habitat option').count(),23+additions.length)
+  for(const name of ['hayfield','vineFloor','windowBox','cottage','backwater','pond','shallows','lagoon','reef','coralGarden','formal','primeval','vegetables','fruitGarden','rootBed',...additions,'springWood','winterEdge']){
     await p.selectOption('#habitat',name)
     const view=await shot(name)
     assert.equal(view.site,name)
@@ -109,9 +109,9 @@ try{
         assert.equal((await idle()).underground,'true')
       }
     }
-    if(name==='lagoon'||name==='reef'){
+    if(name==='lagoon'||name==='reef'||name==='coralGarden'){
       assert.equal(await p.textContent('#flowLabel'),'Current')
-      assert.equal(await p.locator('#links a').count(),6)
+      assert.equal(await p.locator('#links a').count(),name==='coralGarden'?9:6)
       assert.equal((await slide('wind',0)).planted,view.planted)
       assert.equal((await slide('wind',85)).planted,view.planted)
       await p.click('#wide')
@@ -256,6 +256,11 @@ try{
     await p.selectOption('#catalog',key)
     const d=await idle()
     assert.equal(d.species,key)
+    if(info.kingdom==='Animalia'){
+      assert.equal(d.lod,'macro')
+      assert.equal(await p.textContent('#ageLabel'),'Color')
+      assert.equal(await p.locator('#season').isVisible(),false)
+    }
     assert.equal(await p.locator('#scientific').innerText(),info.scientificName)
     assert.ok(+d.triangles>10)
     assert.equal(await p.locator('#lod button').count(),info.lods.length+Number(info.stand))
@@ -359,7 +364,7 @@ try{
     }
   }
   assert.deepEqual(errors,[])
-  console.log(backend+' · 31 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
+  console.log(backend+' · 32 habitats, '+Object.keys(plantCatalog).length+' specimens, seasons, harvest, growth, path editing, LODs, mobile, idle frames passed')
 }finally{
   await browser.close()
 }

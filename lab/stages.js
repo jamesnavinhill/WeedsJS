@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {attribute,frontFacing,positionLocal,mix,texture,positionWorld,cameraViewMatrix,cameraPosition,uniform,
+import {attribute,frontFacing,normalGeometry,positionLocal,mix,texture,positionWorld,cameraViewMatrix,cameraPosition,uniform,
   dot,vec2,vec3,vec4,float,fwidth,smoothstep as fadeBetween,cos,sin,normalize,reflect} from 'three/tsl'
 import {plantCatalog,createBiome,createVineyard,windowBoxLayout,createWallPlant,createPlantGeometry,getPlantMap,random} from 'weedsjs'
 
@@ -7,7 +7,7 @@ import {gardenLeafTint,produceFinish,attachStorageDetail,climberTint} from '../s
 import {buildGarden,gardenViews} from './garden.js'
 import {buildHarvest,harvestSites} from './harvest.js'
 import {buildWoodland,woodlandViews} from './primeval.js'
-import {buildLagoon,lagoon,reef} from './lagoon.js'
+import {buildLagoon,lagoon,reef,coralGarden} from './lagoon.js'
 
 export const habitats={
   pasture:{title:'Sheep pasture',species:['whiteClover','daisy','plantain','dandelion'],
@@ -36,7 +36,7 @@ export const habitats={
     target:[-2.015,.027,.521],eye:[-2.573,1.308,1.955],range:12.4,shadow:3.6,age:.548,seed:288,wide:6.7},
   shallows:{title:'Shallow water',species:['floweringRush','arrowhead','marshMarigold','waterCrowfoot'],
     target:[.033,.419,.03],eye:[-2.186,1.649,1.945],range:12.4,shadow:3.6,age:.548,seed:288,wide:6.7},
-  lagoon,reef,
+  lagoon,reef,coralGarden,
   formal:{title:'Formal garden',species:['boxHedge','yewHedge','climbingRose'],
     ...gardenViews.garden,range:25,shadow:5.52,age:.483,seed:713},
   primeval:{title:'Primeval woodland',species:['ostrichFern','bracken','royalFern','butterbur','giantHorsetail','hartsTongue'],
@@ -319,7 +319,7 @@ const bedEdge=(x,z)=>3.29-Math.hypot(x,z+2.44)
 const gardenPath=(x,z)=>Math.abs(x-.16*z-1.52)-.43
 
 export function buildHabitat(key,options){
-  if(key==='lagoon'||key==='reef')return buildLagoon(options,key)
+  if(habitats[key].submerged)return buildLagoon(options,key)
   if(key==='formal')return buildGarden(options)
   if(key==='primeval')return buildWoodland(options)
   if(Object.hasOwn(harvestSites,key))return buildHarvest(key,options)
@@ -383,19 +383,32 @@ export function buildSpecimen(species,opts){
   const produce=!!plantCatalog[species].profile.harvest
   const tissueCrop=plantCatalog[species].group==='crop'&&geometry.userData.material.map==='tissue'
   const climber=geometry.userData.material.map==='climber'
-  const textured=hedge||primeval||produce||tissueCrop||climber
+  const animal=plantCatalog[species].kingdom==='Animalia'
+  const inspect=animal&&opts.lod==='macro'
+  const textured=hedge||primeval||produce||tissueCrop||climber||inspect
   const mat=textured?new T.MeshStandardNodeMaterial(settings):new T.MeshStandardMaterial(settings)
   let detail
   if(textured){
     const {data,width,height}=getPlantMap(geometry.userData.material.map)
     detail=new T.DataTexture(data,width,height)
-    if(hedge)detail.wrapS=detail.wrapT=T.RepeatWrapping
+    if(hedge||inspect)detail.wrapS=detail.wrapT=T.RepeatWrapping
     detail.magFilter=T.LinearFilter;detail.minFilter=T.LinearMipmapLinearFilter
     detail.generateMipmaps=true;detail.anisotropy=4;detail.needsUpdate=true
     const sample=texture(detail,attribute('uv','vec2').mul(hedge?1.63:1))
     geometry.getAttribute('organ').gpuType=T.IntType
     const part=float(attribute('organ','uint'))
-    if(produce&&fruitRoughness!=null){
+    if(inspect){
+      // Object-space projections keep the pores together across seams.
+      const pos=positionLocal.div(geometry.userData.material.mapScale)
+      const w=normalGeometry.mul(normalGeometry)
+      const skin=texture(detail,pos.yz).mul(w.x).add(texture(detail,pos.xz).mul(w.y)).add(texture(detail,pos.xy).mul(w.z))
+      const porous=species==='cushionSponge',soft=species==='seaAnemone'
+      const grain=skin.b.sub(.5).mul(soft?.32:porous?1.09:.78)
+      const shade=skin.a.sub(.5).mul(soft?.48:.89).add(grain)
+      const pores=skin.g.mul(.32).sub(skin.r.mul(.86)).mul(porous?1:soft?.15:.49)
+      mat.colorNode=vec3(shade.add(pores).add(1).max(.08))
+      mat.roughnessNode=skin.b.sub(.5).mul(.26).add(roughness).clamp(.27,1)
+    }else if(produce&&fruitRoughness!=null){
       const uv=attribute('uv','vec2'),skin=part.equal(4).select(1,0)
       const finish=produceFinish(species,sample,uv,part.equal(1).select(1,0),skin)
       mat.colorNode=finish.color
@@ -437,9 +450,14 @@ export function buildSpecimen(species,opts){
   group.scale.setScalar(1/width)
   const plane=new T.PlaneGeometry(52,52).rotateX(-Math.PI/2)
   const floating=plantCatalog[species].profile.floating
-  const floor=produce?new T.MeshStandardNodeMaterial({roughness:1}):
+  const floor=produce||animal?new T.MeshStandardNodeMaterial({roughness:1}):
     new T.MeshStandardMaterial({roughness:floating?.45:1,color:floating?0x35615e:0xbbbea3})
-  if(produce){
+  if(animal){
+    const local=positionLocal.xz.add(vec2(center.x/width,center.z/width))
+    const r2=dot(local,local)
+    const shade=fadeBetween(0,.27,r2).mul(.55).add(.45)
+    floor.colorNode=mix(vec3(.066,.196,.183),vec3(.008,.04,.05),fadeBetween(.08,3.8,r2)).mul(shade)
+  }else if(produce){
     // A soft contact patch centred on the planted stem. The bounding
     // box centre may be far away on a spreading runner or a long vine.
     const delta=positionLocal.xz.add(vec2(center.x/width,center.z/width))

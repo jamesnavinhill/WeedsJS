@@ -25,7 +25,8 @@ const formal=()=>!species&&site==='formal'
 const hedging=()=>plantCatalog[species]?.group==='hedge'
 const standing=own(habitats,params.get('site'))?params.get('site'):'pasture'
 let site=standing,species=own(plantCatalog,params.get('species'))?params.get('species'):null
-let lod=params.get('lod')??'near',variant=Math.floor(param('variant',0,0,2)),wire=false
+const defaultLod=name=>plantCatalog[name]?.kingdom==='Animalia'?'macro':'near'
+let lod=params.get('lod')??defaultLod(species),variant=Math.floor(param('variant',0,0,2)),wire=false
 let pause=params.has('pause'),quality=params.get('q')==='0'?0:1
 let growth=param('growth',100,0,100)/100
 const cutHeight=()=>species?plantCatalog[species].profile.cutHeight??.022:site==='hayfield'?.035:.022
@@ -71,7 +72,7 @@ const catalogs=[
   ['Alliums','bulbBed'],['Turnips & radishes','turnipBed'],['Heritage roots','heritageRoots'],['Brassicas','brassicas'],
   ['Garden greens','leafBed'],['Salad rows','saladBed'],['Kitchen herbs','potHerbs'],['Perennial vegetables','perennialBed'],
   ['Hay meadow','hayfield'],['Spring bulbs','bulbs'],['Window boxes','window'],['Kitchen garden','border'],
-  ['Clipped hedges','hedge'],['River bank','bank'],['Floating','floating'],['Pond surface','pond'],['Shallow water','shallows'],['Submerged','lagoon'],
+  ['Clipped hedges','hedge'],['River bank','bank'],['Floating','floating'],['Pond surface','pond'],['Shallow water','shallows'],['Seagrass & algae','lagoon'],['Reef animals','animals'],
   ['Spring woodland','spring'],['Dry stems','dried'],
   ['Pasture','pasture'],['Climbers','climber'],['Masonry','wall'],['Field margins','verge'],
   ['Primeval woodland','primeval'],['Woodland','woodland'],['Wetland','water'],['Grass','grass'],['Tall grasses','tall'],
@@ -81,7 +82,8 @@ const list=[]
 for(const [title,name] of catalogs){
   const g=document.createElement('optgroup')
   g.label=title
-  const members=Array.isArray(name)?name.map(key=>plantCatalog[key]):Object.values(plantCatalog).filter(item=>item.group===name)
+  const members=Array.isArray(name)?name.map(key=>plantCatalog[key]):Object.values(plantCatalog).filter(item=>
+    (item.kingdom==='Animalia'?'animals':item.group)===name)
   for(const item of members){
     const option=new Option(item.label,item.species)
     option.title=item.scientificName
@@ -116,6 +118,9 @@ function labels(){
     label('#'+id+'Val',percent+'%')
   }
   label('#pause',pause?'Resume':'Pause')
+  const animal=species?plantCatalog[species].kingdom==='Animalia':site==='coralGarden'
+  $('#season').hidden=animal
+  label('#ageLabel',animal?'Color':'Maturity')
   $('#season').value=season
   $('#shape').hidden=!hedging()
   $('#bloom').hidden=!formal()&&species!=='climbingRose'
@@ -237,7 +242,7 @@ function prepare(reset=true){
     const formatter=new Intl.NumberFormat('en-US')
     const measure=world.height<1?Math.round(world.height*1000)/10+' cm':world.height.toFixed(2)+' m'
     label('#metrics',measure+' · '+formatter.format(world.triangles)+' triangles · '+(world.bytes/1024).toFixed(1)+' KiB')
-    label('#kicker','Specimen '+String(list.indexOf(species)+1).padStart(2,'0')+' / '+list.length)
+    label('#kicker',(plantCatalog[species].kingdom==='Animalia'?'Reef animal ':'Specimen ')+String(list.indexOf(species)+1).padStart(2,'0')+' / '+list.length)
     const {label:title,scientificName,nameScope}=plantCatalog[species]
     label('#title',title)
     label('#scientific',scientificName)
@@ -269,7 +274,7 @@ function prepare(reset=true){
       $('#links').append(a)
     }
   }
-  label('#flowLabel',site==='lagoon'||site==='reef'?'Current':'Wind')
+  label('#flowLabel',habitats[site].submerged?'Current':'Wind')
   $('#habitat').value=site
   document.body.classList.toggle('harvest',bed())
   document.body.classList.toggle('cut',!species&&low())
@@ -292,7 +297,7 @@ function showPlant(name,match=false){
   underground=match&&rootBed()&&underground&&plantCatalog[name].profile.harvest==='lift'
   species=name;age=match?age:ageFor(name);growth=match&&plantCatalog[name].profile.basal?growth:1
   season=match?season:'peak';fruit=match?fruit:1;wide=false
-  variant=0;lod='near'
+  variant=0;lod=defaultLod(name)
   growing=false;editing=false;prepare()
 }
 function showSite(name){

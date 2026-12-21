@@ -3,6 +3,7 @@
 const name=(scientificName,nameScope='species')=>Object.freeze({scientificName,nameScope})
 const genus=s=>name(s,'genus')
 const reference=s=>name(s,'reference')
+const reefAnimal=scientificName=>Object.freeze({scientificName,nameScope:'reference',kingdom:'Animalia'})
 const grasses=name('Poaceae','family')
 const grape=name('Vitis vinifera')
 const beet=name('Beta vulgaris')
@@ -121,7 +122,13 @@ export const plantTaxa=Object.freeze({
   seaCactus:name('Halimeda tuna'),
   redOgo:genus('Gracilaria'),
   blueFork:genus('Dictyota'),
-  cushionSponge:reference('Haliclona viscosa'),
+  cushionSponge:reefAnimal('Haliclona viscosa'),
+  seaAnemone:reefAnimal('Entacmaea quadricolor'),
+  seaFan:reefAnimal('Gorgonia ventalina'),
+  tableCoral:reefAnimal('Acropora hyacinthus'),
+  brainCoral:reefAnimal('Diploria labyrinthiformis'),
+  seaStar:reefAnimal('Protoreaster nodosus'),
+  seaCucumber:reefAnimal('Thelenota ananas'),
   antlerAlga:reference('Galaxaura rugosa'),
   reefRose:reference('Peyssonnelia squamaria'),
   coralWeed:reference('Corallina officinalis'),

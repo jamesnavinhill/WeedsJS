@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera} from 'three'
-import {biomeProfiles,createBiome,getLagoonPlan} from 'weedsjs'
-import {plantCatalog,getLagoonPlan as plan,getPlantData,getStandData} from 'weedsjs/geometry'
+import {biomeProfiles,createBiome,createWildPlant,getLagoonPlan} from 'weedsjs'
+import {plantCatalog,getLagoonPlan as plan,getPlantData,getPlantTemplate,getStandData} from 'weedsjs/geometry'
 
 const kinds=biomeProfiles.lagoon.species
 const reefKinds=biomeProfiles.reef.species
@@ -54,7 +54,7 @@ test('shallow, dry, deep and protected channels stay clear, with roots fixed on 
   }
 })
 
-test('both submerged layouts have six forms and share four silhouettes',()=>{
+test('the original lagoon and reef have six forms and share four silhouettes',()=>{
   assert.equal(kinds.length,6)
   assert.equal(reefKinds.length,6)
   assert.equal(allKinds.length,8)
@@ -232,4 +232,162 @@ test('reef shelves keep their colonies, margins and scale under tiling and tide 
   assert.ok(reefKinds.includes(field.sample(.1,-2.3).colony))
   assert.equal(field.sample(0,0).cover,0)
   field.dispose()
+})
+
+const animals=['seaAnemone','seaFan','tableCoral','brainCoral','seaStar','seaCucumber','cushionSponge']
+test('reef animal shells have a separate, optional macro tier and bounded field meshes',()=>{
+  const tier=['stand','far','mid','near','macro'],budget=[48,125,320,1150,10000]
+  const catalog=Object.keys(plantCatalog).filter(id=>plantCatalog[id].kingdom==='Animalia')
+  assert.deepEqual(catalog.sort(),animals.slice().sort())
+  for(const name of animals){
+    const ref=plantCatalog[name]
+    assert.equal(ref.group,'lagoon')
+    assert.ok(ref.profile.submerged)
+    assert.equal(ref.nameScope,'reference')
+    assert.match(ref.scientificName,/^[A-Z][a-z]+ [a-z]+$/)
+    assert.equal(getPlantData(name).lod,'near')
+    assert.deepEqual(ref.lods,tier.slice(1))
+    for(const variant of [0,1,2]){
+      let last=0
+      for(const [i,lod] of tier.entries()){
+        const opts={variant,lod,seed:314}
+        const d=getPlantData(name,opts),t=getPlantTemplate(name,opts)
+        assert.equal(d.index.length,t.count,name+' '+lod+' degenerate faces')
+        assert.ok(t.start+t.count<=t.index.count)
+        assert.ok(t.count/3>last&&t.count/3<=budget[i],name+' '+lod+' '+t.count/3)
+        last=t.count/3
+        assert.equal(d.kingdom,'Animalia')
+        assert.deepEqual(d.material.organs,['base','tissue'])
+        assert.equal(d.material.map,'reefSkin')
+        assert.ok(d.material.mapScale>0)
+        assert.ok(d.attributes.organ.every(x=>x<=1))
+        assert.ok(d.bounds.min[1]>=-.025&&d.bounds.min[1]<=.004,name+' '+lod+' contact')
+        assert.ok(d.bounds.max[1]<ref.height*1.25&&d.bounds.max[1]>ref.height*.6,name+' '+lod+' canopy')
+        assert.ok(d.attributes.position.every(Number.isFinite)&&d.attributes.normal.every(Number.isFinite))
+      }
+    }
+  }
+  assert.throws(()=>getPlantData('turtleGrass',{lod:'macro'}))
+})
+
+test('the coral garden keeps open channels, sand margins and streaming tiles stable',()=>{
+  const opts={biome:'coralGarden',extent:4,seed:7893,density:1.55,
+    channelAt:(x,z)=>Math.abs(x-.36*Math.sin(z*1.9)-.13*Math.cos(z*2.9)+.09*z)-.067}
+  const a=plan(opts),b=plan({...opts,densityAt:x=>Number(x<0)})
+  const sparse=plan({...opts,density:.61})
+  const cells=[-2,2].flatMap(x=>[-2,2].map(z=>plan({...opts,extent:2,center:[x,z]})))
+  assert.deepEqual(Object.keys(a.roots),biomeProfiles.coralGarden.species)
+  assert.deepEqual(a,structuredClone(a))
+  assert.ok(flat(a).length>310&&flat(sparse).length<flat(a).length)
+  const field=createBiome({...opts,quality:1,standAt:4,distance:7})
+  const camera=new PerspectiveCamera(50,1.7,.01,30)
+  camera.position.set(0,.82,1.37)
+  camera.lookAt(0,0,0)
+  camera.updateMatrixWorld()
+  try{
+    const all=flat(a)
+    for(const [name,roots] of Object.entries(a.roots)){
+      assert.ok(roots.length,name)
+      assert.deepEqual(b.roots[name],roots.filter(r=>r.x<0))
+      assert.deepEqual(cells.flatMap(c=>c.roots[name]).sort((a,b)=>a.x-b.x),roots.slice().sort((a,b)=>a.x-b.x))
+      const byX=new Map(roots.map(r=>[r.x,r]))
+      for(const r of sparse.roots[name])assert.deepEqual(r,byX.get(r.x))
+      for(const r of roots){
+        const {cover,sand}=field.sample(r.x,r.z)
+        const profile=plantCatalog[name].profile
+        assert.ok(profile.bottom?sand>cover:cover>0)
+        if(profile.bottom){
+          const radius=.5*profile.rowSpacing*r.scale
+          assert.ok(radius<=.29)
+          for(const other of all)if(other!==r){
+            assert.ok(Math.hypot(other.x-r.x,other.z-r.z)>=.16+radius,name+' sand clearance')
+          }
+        }
+        assert.ok(opts.channelAt(r.x,r.z)>.14)
+      }
+    }
+    for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){
+      const u=all[i],v=all[j]
+      assert.ok((u.x-v.x)**2+(u.z-v.z)**2>=.134**2,'shared skirt clearance')
+    }
+    field.update(camera,0,0)
+    field.update(camera,2,.8)
+    assert.ok(field.group.children.length>0)
+  }finally{field.dispose()}
+  for(const depth of [0,.03,10])assert.equal(flat(plan({...opts,depthAt:()=>depth})).length,0)
+})
+
+test('the full body of a sea star and cucumber follows a sloping bed while staying below water',()=>{
+  for(const name of ['seaStar','seaCucumber']){
+    const subject=plantCatalog[name].profile
+    assert.ok(subject.bottom)
+    assert.equal(subject.flex,0)
+    const root={x:1,y:-.74,z:-2,scale:1,yaw:.52,variant:1}
+    const slope=[.48,-.33]
+    for(const lod of ['stand','mid','near','macro']){
+      const flat=getStandData(name,{roots:[root],lod})
+      const tilted=getStandData(name,{roots:[{...root,slope}],lod})
+      const a=flat.attributes.position,b=tilted.attributes.position
+      for(let j=0;j<a.length;j+=3){
+        const dy=(a[j]-root.x)*slope[0]+(a[j+2]-root.z)*slope[1]
+        assert.ok(Math.abs(a[j+1]+dy-b[j+1])<1e-6)
+      }
+    }
+  }
+  const planAtTide=plan({biome:'coralGarden',extent:4,seed:7893,density:1.8,
+    channelAt:(x,z)=>Math.abs(x),surfaceAt:()=>({height:-.26,normal:[-.94,1,.87]})})
+  for(const [name,roots] of Object.entries(planAtTide.roots)){
+    assert.ok(roots.length,name)
+    const stand=getStandData(name,{roots:roots.slice(0,8),height:.86,lod:'near'})
+    assert.ok(stand.bounds.max[1]<-.0549,name)
+  }
+})
+
+test('macro is lazy, local to the viewed reef animal, and reuses the same page',()=>{
+  const opts={species:'seaStar',quality:1,roots:[{x:0,y:0,z:0,scale:1,yaw:.3,variant:1}]}
+  const camera=new PerspectiveCamera(55,1.5,.012,90)
+  const draw=(stand,z,time=0)=>{
+    camera.position.set(0,.14,z);camera.lookAt(0,.03,0);camera.updateMatrixWorld()
+    stand.update(camera,time,.61)
+    const active=stand.group.children.filter(m=>m.visible)
+    assert.equal(active.length,1)
+    return active[0]
+  }
+  assert.throws(()=>createWildPlant({...opts,macroAt:-1}),/macroAt/)
+  const standard=createWildPlant(opts),inspect=createWildPlant({...opts,macroAt:.52})
+  try{
+    const near=getPlantData('seaStar',{variant:1,lod:'near'}).index.length
+    const macro=getPlantData('seaStar',{variant:1,lod:'macro'}).index.length
+    assert.equal(draw(standard,.27).geometry.drawRange.count,near)
+    assert.equal(draw(inspect,.95).geometry.drawRange.count,near)
+    assert.equal(inspect.group.children.length,1)
+    const mesh=draw(inspect,.27)
+    assert.equal(mesh.geometry.drawRange.count,macro)
+    assert.equal(mesh.userData.species,'seaStar')
+    const version=mesh.geometry.attributes.root.data.version
+    assert.equal(draw(inspect,.27,2.4),mesh)
+    assert.equal(mesh.geometry.attributes.root.data.version,version)
+    // With the vertical offset the entry plane is at z ~= 0.51.
+    // Camera bob may cross it several times in either direction.
+    for(const z of [.50,.526,.496,.519,.54])assert.equal(draw(inspect,z),mesh)
+    assert.equal(draw(inspect,.58).geometry.drawRange.count,near)
+    assert.equal(draw(inspect,.525).geometry.drawRange.count,near)
+    assert.equal(draw(inspect,.27),mesh)
+    assert.equal(draw(inspect,3).geometry.drawRange.count,getPlantData('seaStar',{variant:1,lod:'mid'}).index.length)
+    assert.equal(draw(inspect,.53).geometry.drawRange.count,near)
+    assert.equal(draw(inspect,.27),mesh)
+    assert.equal(inspect.group.children.length,3)
+  }finally{standard.dispose();inspect.dispose()}
+})
+
+test('the color control spans the entire reef palette without closing a shell',()=>{
+  for(const name of animals){
+    const sample=maturity=>getPlantData(name,{maturity,lod:'mid',seed:25}).attributes
+    const a=sample(0),b=sample(.5),c=sample(1)
+    assert.deepEqual(a.position,b.position)
+    assert.deepEqual(b.position,c.position)
+    assert.notDeepEqual(a.color,b.color)
+    assert.notDeepEqual(b.color,c.color)
+    assert.ok(b.color.every((x,i)=>Math.abs(x-.5*(a.color[i]+c.color[i]))<1e-6))
+  }
 })

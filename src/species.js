@@ -51,9 +51,9 @@ export const produceProfiles=namedProfiles({
     {evergreen:true,fruitGloss:.62})
 })
 
-function submerged(label,height,pitch,flex,green,gold){
+function submerged(label,height,pitch,flex,green,gold,traits){
   return profile(label,'lagoon',height,pitch,pitch*.45,flex,1.9,3.8,green,gold,false,
-    {submerged:true,evergreen:true,spread:.16,leafLoad:0,retention:.94,floor:.78,thin:.044})
+    {submerged:true,evergreen:true,spread:.16,leafLoad:0,retention:.94,floor:.78,thin:.044,...traits})
 }
 
 export const wildPlantProfiles=namedProfiles({
@@ -65,6 +65,12 @@ export const wildPlantProfiles=namedProfiles({
   redOgo:submerged('Red ogo',.435,.239,.54,0xc32c49,0xf56b44),
   blueFork:submerged('Blue forkweed',.315,.201,.64,0x574ab5,0x77acaf),
   cushionSponge:submerged('Cushion sponge',.099,.257,.012,0xbb2057,0xf86642),
+  seaAnemone:submerged('Bubble-tip anemone',.171,.338,.58,0xd53546,0xff884e,{detail:2.38,mid:4.17}),
+  seaFan:submerged('Common sea fan',.46,.51,.168,0xa31c53,0xee798b,{detail:2.86,mid:4.53}),
+  tableCoral:submerged('Table coral',.235,.535,0,0xec6b54,0xffbe82,{detail:2.86,mid:4.53}),
+  brainCoral:submerged('Grooved brain coral',.168,.371,0,0xbc8a44,0xffcd6e,{detail:2.38,mid:4.17}),
+  seaStar:submerged('Knobby sea star',.063,.345,0,0xed5123,0xff9d46,{bottom:true,detail:2.55,mid:4.54}),
+  seaCucumber:submerged('Pineapple sea cucumber',.098,.394,0,0xbf4b28,0xee8137,{bottom:true,detail:2.55,mid:4.54}),
   antlerAlga:submerged('Antler alga',.175,.217,.138,0xbb2041,0xf06744),
   reefRose:submerged('Reef rose',.145,.227,.15,0xd01851,0xef5444),
   coralWeed:submerged('Coral weed',.213,.175,.34,0x933dc1,0xef71b5),
